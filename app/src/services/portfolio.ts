@@ -166,7 +166,7 @@ async function analyzeOneTicker(
   // or the WIB day rolled over — repeating an unchanged verdict is noise.
   // UNKNOWN = the model skipped or garbled its REKOMENDASI line: store it, never alert on it.
   const shouldSend = !noTelegram() && alerts !== 'silent' && !alertEval.isSame && recommendation !== 'UNKNOWN'
-  const header = `<b>${escapeHtml(jk.replace('.JK', ''))}</b> —${recommendation}\n\n`
+  const header = `<b>${escapeHtml(jk.replace('.JK', ''))}</b> — ${recommendation}\n\n`
   const sent = shouldSend && await sendTelegram(header + cleanHtml + ALERT_FOOTER)
 
   await saveAnalysis(snapshotId, jk, model, raw, cleanHtml, recommendation, sent, alertEval.isSame)

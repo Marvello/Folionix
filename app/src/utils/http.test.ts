@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fetchPublicText, isBlockedAddress, isPublicUrl, isSafePathSegment, readCappedBytes } from './http'
+import { BodyTooLargeError, fetchPublicText, isBlockedAddress, isPublicUrl, isSafePathSegment, readCappedBytes } from './http'
 
 describe('http utils', () => {
   it('blocks private, loopback, link-local, CGNAT and mapped addresses', () => {
@@ -8,6 +8,14 @@ describe('http utils', () => {
       expect(isBlockedAddress(a), a).toBe(true)
     }
     for (const a of ['8.8.8.8', '1.1.1.1', '2606:4700::1111']) expect(isBlockedAddress(a), a).toBe(false)
+  })
+
+  it('blocks IPv6 forms that embed an internal IPv4, and reserved IPv4 ranges', () => {
+    for (const a of ['::7f00:1', '::127.0.0.1', '64:ff9b::a9fe:a9fe', '64:ff9b:1::1', '2002:7f00:1::1',
+      '2001:0:4136:e378:8000:63bf:3fff:fdd2', '2001:db8::1', '198.18.0.1', '198.19.255.255', '192.0.2.1']) {
+      expect(isBlockedAddress(a), a).toBe(true)
+    }
+    for (const a of ['2001:4860:4860::8888', '198.17.255.255', '198.20.0.1']) expect(isBlockedAddress(a), a).toBe(false)
   })
 
   it('isPublicUrl rejects non-http schemes and private hosts', async () => {
@@ -30,5 +38,7 @@ describe('http utils', () => {
   it('readCappedBytes stops at the cap', async () => {
     expect((await readCappedBytes(new Response(new Uint8Array(1_000_000)).body!, 4096)).length).toBe(4096)
     expect((await readCappedBytes(new Response('abc').body!, 4096)).length).toBe(3)
+    await expect(readCappedBytes(new Response(new Uint8Array(5000)).body!, 4096, { strict: true })).rejects.toThrow(BodyTooLargeError)
+    expect((await readCappedBytes(new Response(new Uint8Array(4096)).body!, 4096, { strict: true })).length).toBe(4096)
   })
 })

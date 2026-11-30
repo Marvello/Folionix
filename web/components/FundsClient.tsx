@@ -11,6 +11,7 @@ import {
   deactivateFundPurchase,
   insertFundDistribution,
 } from "@/app/actions";
+import { orThrow } from "@/lib/actionResult";
 import { fmtCurrency, fmtIdrCompact, fmtNum, fmtSigned, fmtPctAbs, fmtWib, fmtAgo, dirGlyph, tone } from "@/lib/format";
 import type { FundPurchase, FundNav, FundCatalogItem, ForexRate, FundDistribution, FundHolding } from "@/lib/types";
 import { foldWeightedAvg, type LedgerLot } from "@folionix/lib";
@@ -263,7 +264,7 @@ export default function FundsClient({
     if (!Number.isFinite(buyNav) || buyNav <= 0) throw new Error("Buy NAV must be a positive number.");
     if (id == null) {
       if (!v.fund) return;
-      await insertFundPurchase({
+      orThrow(await insertFundPurchase({
         fund_code: v.fund.code,
         fund_name: v.fund.name,
         platform: v.platform,
@@ -272,22 +273,22 @@ export default function FundsClient({
         buy_nav_per_unit: buyNav,
         purchased_at: new Date(v.purchased).toISOString(),
         notes: v.notes,
-      });
+      }));
     } else {
-      await updateFundPurchase(id, {
+      orThrow(await updateFundPurchase(id, {
         platform: v.platform,
         currency: v.currency || "IDR",
         units,
         buy_nav_per_unit: buyNav,
         notes: v.notes,
         purchased_at: new Date(v.purchased).toISOString(),
-      });
+      }));
     }
     setCreating(false); setEditing(null); router.refresh();
   }
 
   async function deactivate(id: number) {
-    await deactivateFundPurchase(id);
+    orThrow(await deactivateFundPurchase(id));
     setEditing(null); router.refresh();
   }
 
@@ -300,7 +301,7 @@ export default function FundsClient({
     notes: string;
     soldAt: string;
   }) {
-    await insertFundPurchase({
+    orThrow(await insertFundPurchase({
       fund_code: v.fund.code,
       fund_name: v.fund.name,
       platform: v.platform,
@@ -310,7 +311,7 @@ export default function FundsClient({
       purchased_at: new Date(v.soldAt).toISOString(),
       notes: v.notes,
       side: "SELL",
-    });
+    }));
     setSelling(false); router.refresh();
   }
 

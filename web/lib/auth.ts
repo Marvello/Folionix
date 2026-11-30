@@ -3,7 +3,7 @@ import Authentik from "next-auth/providers/authentik";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { getPool } from "./db";
-import { clearFailures, tryAttempt } from "./loginThrottle";
+import { clearFailures, loginKeys, tryAttempt } from "./loginThrottle";
 import { findOidcUser, type OidcProfile, type OidcUserStore } from "./oidcUser";
 
 // Authentik SSO is on only when configured (AUTH_AUTHENTIK_ID / _SECRET / _ISSUER, read by Auth.js by name).
@@ -48,10 +48,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (!email || !password || email.length > 254 || password.length > 200) return null;
 
         // Only Cloudflare's cf-connecting-ip is trusted: the tunnel overwrites it,
-        // while x-forwarded-for is whatever the client sent. Off-Cloudflare
-        // (local dev) every request shares the "unknown" bucket.
-        const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-        const keys = [`email:${email}`, `ip:${ip}`];
+        // while x-forwarded-for is whatever the client sent. Off-Cloudflare there
+        // is no trustworthy IP, so only the per-email limit applies.
+        const ip = request.headers.get("cf-connecting-ip");
+        const keys = loginKeys(email, ip);
         if (!tryAttempt(keys)) {
           console.warn(`[auth] login throttled email=${JSON.stringify(email)} ip=${JSON.stringify(ip)}`);
           return null;
@@ -69,7 +69,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           console.warn(`[auth] login failed email=${JSON.stringify(email)} ip=${JSON.stringify(ip)}`);
           return null;
         }
-        keys.forEach(clearFailures);
+        // Clear only this account's counter: clearing the IP key would let anyone
+        // with a valid login reset the per-IP limit between guesses elsewhere.
+        clearFailures(`email:${email}`);
         return { id: String(user.id), email: user.email, name: user.name };
       },
     }),

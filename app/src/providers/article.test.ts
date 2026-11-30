@@ -36,6 +36,13 @@ describe('article provider', () => {
     expect(performance.now() - t).toBeLessThan(200)
   })
 
+  it('extractOgMeta keeps quotes and > inside a quoted content value', () => {
+    const html = `<head><meta property="og:description" content="Indonesia's bank: laba naik >20%"></head>`
+    expect(extractOgMeta(html).description).toBe("Indonesia's bank: laba naik >20%")
+    const single = `<head><meta content='He said "record" profit' name='og:description'/></head>`
+    expect(extractOgMeta(single).description).toBe('He said "record" profit')
+  })
+
   it('extractOgMeta ignores tags after </head>', () => {
     const html = '<head><title>x</title></head><body><meta property="og:description" content="body"></body>'
     expect(extractOgMeta(html).description).toBeNull()

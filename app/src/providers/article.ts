@@ -58,20 +58,43 @@ export function extractDecodedUrl(body: string): string | null {
   return urls.find((u) => !u.includes('google.com') && !u.includes('gstatic.com')) ?? null
 }
 
+// One attribute at the current position (sticky). Quoted values may contain
+// '>' and the other quote kind (`content="Laba naik >20%"`,
+// `content="Indonesia's bank"`); every part is length-bounded, so each tag costs
+// bounded work and the scan stays linear on hostile input.
+const META_ATTR = /\s*([a-z][a-z0-9:_-]{0,40})(?:\s*=\s*(?:"([^"]{0,4000})"|'([^']{0,4000})'|([^\s"'<>=`]{1,4000})))?/iy
+const MAX_META_ATTRS = 30
+
+/** Attributes of every <meta> tag in `head`, names lower-cased. */
+function metaTags(head: string): Array<Record<string, string>> {
+  const tags: Array<Record<string, string>> = []
+  const open = /<meta\b/gi
+  let m: RegExpExecArray | null
+  while ((m = open.exec(head))) {
+    const attrs: Record<string, string> = {}
+    let pos = open.lastIndex
+    for (let n = 0; n < MAX_META_ATTRS; n++) {
+      META_ATTR.lastIndex = pos
+      const a = META_ATTR.exec(head)
+      if (!a || META_ATTR.lastIndex === pos) break
+      attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? ''
+      pos = META_ATTR.lastIndex
+    }
+    tags.push(attrs)
+    open.lastIndex = pos
+  }
+  return tags
+}
+
 /** Extract og:description and og:image from a publisher page. */
 export function extractOgMeta(html: string): ArticleMeta {
   // og tags are in <head>; never scan the body.
   const headEnd = html.search(/<\/head>/i)
   const head = headEnd === -1 ? html : html.slice(0, headEnd)
-  // [^<>] stops each attempt at the next tag, keeping the scan linear on hostile
-  // input ('<meta '.repeat(k) was O(N²) with [^>]+).
+  const tags = metaTags(head)
   const og = (prop: string): string | null => {
-    const re = new RegExp(
-      `<meta[^<>]{1,2000}?(?:property|name)=["']og:${prop}["'][^<>]{1,2000}?content=["']([^"'<>]{1,2000})["']|<meta[^<>]{1,2000}?content=["']([^"'<>]{1,2000})["'][^<>]{1,2000}?(?:property|name)=["']og:${prop}["']`,
-      'i',
-    )
-    const m = head.match(re)
-    return m ? (m[1] ?? m[2]) : null
+    const tag = tags.find(t => (t.property ?? t.name)?.toLowerCase() === `og:${prop}` && t.content)
+    return tag?.content ?? null
   }
   const description = og('description')
   const image = og('image')

@@ -6,38 +6,64 @@ import { BlockList, isIP } from 'node:net'
 /** '.'/'..' survive encodeURIComponent and would walk the URL path. */
 export const isSafePathSegment = (s: string): boolean => s.length > 0 && !/^\.{1,2}$/.test(s)
 
-/** Read a body stream, stopping (and cancelling) once maxBytes are in. */
-export async function readCappedBytes(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array> {
+/** The body was larger than the cap a strict read allows. */
+export class BodyTooLargeError extends Error {}
+
+/**
+ * Read a body stream, stopping (and cancelling) once maxBytes are in. By default
+ * an oversized body is silently truncated; with `strict` it throws
+ * BodyTooLargeError instead — for callers that must not parse a partial page.
+ */
+export async function readCappedBytes(
+  body: ReadableStream<Uint8Array>, maxBytes: number, opts: { strict?: boolean } = {},
+): Promise<Uint8Array> {
   const reader = body.getReader()
   const parts: Uint8Array[] = []
   let bytes = 0
-  while (bytes < maxBytes) {
+  let truncated = false
+  for (;;) {
     const { done, value } = await reader.read()
     if (done) break
-    const chunk = value.subarray(0, maxBytes - bytes)
-    parts.push(chunk)
-    bytes += chunk.length
+    const room = maxBytes - bytes
+    if (value.length > room) {
+      parts.push(value.subarray(0, room))
+      bytes += room
+      truncated = true
+      break
+    }
+    parts.push(value)
+    bytes += value.length
   }
   await reader.cancel().catch(() => {})
+  if (truncated && opts.strict) throw new BodyTooLargeError(`body exceeds ${maxBytes} bytes`)
   const out = new Uint8Array(bytes)
   let at = 0
   for (const p of parts) { out.set(p, at); at += p.length }
   return out
 }
 
-export async function readCapped(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<string> {
-  return new TextDecoder().decode(await readCappedBytes(body, maxBytes))
+export async function readCapped(
+  body: ReadableStream<Uint8Array>, maxBytes: number, opts: { strict?: boolean } = {},
+): Promise<string> {
+  return new TextDecoder().decode(await readCappedBytes(body, maxBytes, opts))
 }
 
-// Private, loopback, link-local, CGNAT (tailnet), multicast/reserved.
+// Private, loopback, link-local, CGNAT (tailnet), IETF/documentation/benchmark,
+// multicast/reserved.
 const blocked = new BlockList()
 for (const [net, prefix] of [
   ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-  ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 3],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
+  ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3],
 ] as const) blocked.addSubnet(net, prefix, 'ipv4')
-for (const [net, prefix] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) {
-  blocked.addSubnet(net, prefix, 'ipv6')
-}
+// IPv6: unspecified/loopback/IPv4-compatible (::/96), discard, ULA, link-local,
+// multicast, documentation — plus every prefix that embeds or tunnels to an IPv4
+// address (NAT64 64:ff9b::/96 and its local-use /48, Teredo 2001::/32, 6to4
+// 2002::/16): those can point at 127.0.0.1 or 169.254.169.254 from an AAAA record.
+for (const [net, prefix] of [
+  ['::', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 32],
+  ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+] as const) blocked.addSubnet(net, prefix, 'ipv6')
 
 export function isBlockedAddress(addr: string): boolean {
   const v4 = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1] // IPv4-mapped IPv6

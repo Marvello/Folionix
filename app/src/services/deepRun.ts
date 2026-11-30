@@ -163,7 +163,7 @@ export async function handleConsensusJob(job: AnalysisJobRow): Promise<Record<st
     payload.snapshot_id, job.ticker, `consensus:${model}`,
     raw, cleanHtml, recommendation, false, alertEval.isSame,
   )
-  const header = `<b>${escapeHtml(job.ticker.replace('.JK', ''))}</b> —${recommendation} (${voteSplit(votes)})\n\n`
+  const header = `<b>${escapeHtml(job.ticker.replace('.JK', ''))}</b> — ${recommendation} (${voteSplit(votes)})\n\n`
   if (process.env.SEND_TELEGRAM !== 'false' && !alertEval.isSame && await sendTelegram(header + cleanHtml + ALERT_FOOTER)) {
     await markAnalysisSent(analysisId)
   }

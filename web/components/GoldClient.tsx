@@ -10,6 +10,7 @@ import {
   updateGoldPurchase,
   deactivateGoldPurchase,
 } from "@/app/actions";
+import { orThrow } from "@/lib/actionResult";
 import { fmtIdr, fmtIdrCompact, fmtNum, fmtSigned, fmtWib, fmtAgo, dirGlyph, tone } from "@/lib/format";
 import type { GoldPurchase, GoldPrice } from "@/lib/types";
 import type { ChartPoint } from "@/lib/chart";
@@ -137,20 +138,20 @@ export default function GoldClient({
     const g = Number(grams) || 0;
     const pricePerGram = Number(price) || 0;
     if (id == null) {
-      await insertGoldPurchase({
+      orThrow(await insertGoldPurchase({
         venue,
         grams: g,
         buy_price_per_gram: pricePerGram,
         purchased_at: purchasedAt,
         notes,
-      });
+      }));
     } else {
-      await updateGoldPurchase(id, {
+      orThrow(await updateGoldPurchase(id, {
         grams: g,
         buy_price_per_gram: pricePerGram,
         notes,
         purchased_at: purchasedAt,
-      });
+      }));
     }
     setEditing(null);
     setCreating(false);
@@ -162,20 +163,20 @@ export default function GoldClient({
     const pricePerGram = Number(price) || 0;
     const net = netGramsByVenue.get(venue) ?? 0;
     if (g > net + 1e-9) throw new Error(`Cannot sell more than ${grams4(net)} g held in ${venue}`);
-    await insertGoldPurchase({
+    orThrow(await insertGoldPurchase({
       venue,
       grams: g,
       buy_price_per_gram: pricePerGram,
       purchased_at: new Date(soldAt).toISOString(),
       notes,
       side: "SELL",
-    });
+    }));
     setSelling(false);
     router.refresh();
   }
 
   async function deactivate(id: number) {
-    await deactivateGoldPurchase(id);
+    orThrow(await deactivateGoldPurchase(id));
     setEditing(null);
     router.refresh();
   }

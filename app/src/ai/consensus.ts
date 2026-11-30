@@ -95,12 +95,17 @@ export function buildConsensusPrompt(
   return { system, user }
 }
 
+// A `REKOMENDASI:` directive, incl. tag/markdown-wrapped (`<b>REKOMENDASI</b>:`,
+// `**REKOMENDASI**:`). The colon is what separates it from prose that merely
+// uses the word ("the panel's rekomendasi rests on valuation").
+const REC_DIRECTIVE = /\bREKOMENDASI\b(?:\s*(?:<\/?[a-z]+>|\*+))*\s*:/i
+
 /** Guarantee the rendered report carries the decided keyword: strip any
  *  REKOMENDASI lines the model wrote and append the authoritative one. */
 export function enforceRecommendation(raw: string, decidedRec: string): string {
   const stripped = raw
     .split('\n')
-    .filter(line => !/\bREKOMENDASI\b/i.test(line)) // incl. tag-wrapped / mid-line ones
+    .filter(line => !REC_DIRECTIVE.test(line)) // incl. tag-wrapped / mid-line ones
     .join('\n')
     .trimEnd()
   return `${stripped}\n\nREKOMENDASI: ${decidedRec}`

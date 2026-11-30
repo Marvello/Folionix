@@ -35,3 +35,12 @@ export function tryAttempt(keys: string[], now = Date.now()): boolean {
 export function clearFailures(key: string): void {
   entries.delete(key);
 }
+
+/**
+ * Throttle keys for one login attempt. The IP key is only used when the IP is
+ * actually known (Cloudflare's cf-connecting-ip): without it every request would
+ * share one bucket, and five bad guesses would lock every user out.
+ */
+export function loginKeys(email: string, ip: string | null): string[] {
+  return ip ? [`email:${email}`, `ip:${ip}`] : [`email:${email}`];
+}

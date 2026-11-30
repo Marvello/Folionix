@@ -37,6 +37,10 @@ export default function LoginPage() {
       setHasError(true);
       return;
     }
+    // Full page load on purpose: the proxy and Server Components must see the
+    // session cookie signIn just set; a client router push can reuse state
+    // rendered while signed out.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/");
   }
 

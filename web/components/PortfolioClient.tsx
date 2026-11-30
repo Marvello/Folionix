@@ -8,6 +8,7 @@ import {
   insertPriceRefreshRequest, pollLatestSnapshotTime,
   insertStockTransaction, insertStockDividend, deactivatePosition,
 } from "@/app/actions";
+import { orThrow } from "@/lib/actionResult";
 import { calcPnl } from "@folionix/lib";
 import { fmtIdr, fmtIdrCompact, fmtNum, fmtSigned, fmtAgo, dirGlyph, newestFetchedAt, normalizeTicker, displayTicker, tone } from "@/lib/format";
 import type { Position, Snapshot, Analysis, StockDividend } from "@/lib/types";
@@ -168,7 +169,7 @@ export default function PortfolioClient({
       const heldLots = posBy.get(normalizeTicker(plain).toUpperCase())?.lots ?? 0;
       if ((Number(lots) || 0) > heldLots) throw new Error(`Cannot sell ${lots} lots — only ${heldLots} held`);
     }
-    await insertStockTransaction({
+    orThrow(await insertStockTransaction({
       ticker: normalizeTicker(plain),
       side,
       lots: Number(lots) || 0,
@@ -176,7 +177,7 @@ export default function PortfolioClient({
       fee: Number(fee) || 0,
       txn_at: new Date(date).toISOString(),
       notes,
-    });
+    }));
     setTradeModal(null);
     router.refresh();
   }

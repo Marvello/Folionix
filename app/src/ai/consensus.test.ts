@@ -93,6 +93,14 @@ describe('enforceRecommendation', () => {
     expect(out.endsWith('REKOMENDASI: CUT LOSS')).toBe(true)
   })
 
+  it('keeps prose that merely mentions rekomendasi', () => {
+    const prose = 'Buffett and Graham back the rekomendasi on valuation; Burry dissents.'
+    const out = enforceRecommendation(`<b>Thesis</b>\n${prose}\n**REKOMENDASI**: BUY`, 'HOLD')
+    expect(out).toContain(prose)
+    expect(out).not.toContain('BUY')
+    expect(out.endsWith('REKOMENDASI: HOLD')).toBe(true)
+  })
+
   it('strips tag-wrapped or mid-line REKOMENDASI the model wrote', () => {
     const out = enforceRecommendation('<b>REKOMENDASI: BUY</b>\nVerdict — REKOMENDASI: BUY', 'HOLD')
     expect(out).not.toContain('BUY')

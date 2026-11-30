@@ -1,16 +1,12 @@
 // Portfolio-wide aggregation shared by web (dashboard) and app (week review).
-// Pure functions: rows in, numbers out — no Supabase client, no env access.
-// Extracted verbatim from web/app/page.tsx so both sides compute identical
-// net-worth / capital / income / return figures.
-//
-// Repo-root copy — web/lib/aggregate.ts duplicates this verbatim (web is
-// isolated from repo-root lib/); imports differ only in the .js extension.
-// Keep in sync manually, like lib/ledger.ts.
+// Pure functions: rows in, numbers out — no DB client, no env access — so the
+// dashboard and the week review compute identical net-worth / capital /
+// income / return figures. Web imports it from @folionix/lib.
 
 import { calcPnl } from './format'
 import { foldWeightedAvg, type LedgerLot } from './ledger'
 
-// Minimal structural row shapes — supersets (full Supabase row types) are accepted.
+// Minimal structural row shapes — supersets (full DB row types) are accepted.
 export interface AggPosition {
   ticker: string
   avg_price: number | null

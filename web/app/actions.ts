@@ -1,5 +1,6 @@
 "use server";
 
+import type { PoolClient } from "pg";
 import { getPool, withTransaction } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { getSettingDef, validateCombination, validateSetting } from "@folionix/lib";
@@ -59,6 +60,60 @@ function vSide(v: unknown): "BUY" | "SELL" {
   if (s !== "BUY" && s !== "SELL") throw new Error("Invalid side");
   return s;
 }
+
+// ── Holdings guard ──
+// Prod Next.js masks messages thrown from Server Actions, so a rule the user can
+// break (overselling) returns { error } for the dialog to show instead.
+export type ActionResult = { error?: string };
+
+class HoldingError extends Error {}
+
+// Net holding per gold venue / fund code, active rows only (buys − sells).
+const HOLDING = {
+  gold: { table: "gold_purchases", key: "venue", qty: "grams", unit: "g" },
+  fund: { table: "fund_purchases", key: "fund_code", qty: "units", unit: "units" },
+} as const;
+
+/**
+ * Run a gold/fund ledger write, then refuse it if it leaves the holding net
+ * negative (a sell larger than what's held, an edit that grows a sell, or
+ * deactivating a buy that later sells depend on). The ledger fold would
+ * otherwise silently cap the sell and understate realized P&L. A per-holding
+ * advisory lock serializes concurrent writes so check and write can't interleave.
+ */
+async function withHoldingCheck(
+  kind: keyof typeof HOLDING,
+  keyOf: (client: PoolClient) => Promise<string | null>,
+  write: (client: PoolClient) => Promise<unknown>,
+): Promise<ActionResult> {
+  const h = HOLDING[kind];
+  try {
+    await withTransaction(async (client) => {
+      const key = await keyOf(client);
+      if (key == null) throw new Error("Not found");
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`holding:${kind}:${key}`]);
+      await write(client);
+      const { rows } = await client.query(
+        `SELECT coalesce(sum(CASE WHEN side = 'SELL' THEN -${h.qty} ELSE ${h.qty} END), 0) AS net
+           FROM ${h.table} WHERE ${h.key} = $1 AND active`,
+        [key],
+      );
+      const net = Number(rows[0]?.net ?? 0);
+      if (net < -1e-9) throw new HoldingError(`That would sell ${-net} ${h.unit} more than you hold in ${key}`);
+    });
+    return {};
+  } catch (err) {
+    if (err instanceof HoldingError) return { error: err.message };
+    throw err;
+  }
+}
+
+/** Key of an existing ledger row, for edits / deactivation. */
+const rowKey = (kind: keyof typeof HOLDING, id: number) => async (client: PoolClient) => {
+  const h = HOLDING[kind];
+  const { rows } = await client.query(`SELECT ${h.key} AS k FROM ${h.table} WHERE id = $1`, [vId(id)]);
+  return (rows[0]?.k as string | undefined) ?? null;
+};
 
 // ── Bonds ──
 
@@ -151,25 +206,26 @@ export async function insertStockTransaction(payload: {
   fee: number;
   txn_at: string;
   notes: string;
-}) {
+}): Promise<ActionResult> {
   await requireSession();
   const ticker = vTicker(payload.ticker);
   const side = vSide(payload.side);
   const lots = vNum(payload.lots, "lots", { int: true });
   const values = [ticker, side, lots, vNum(payload.price, "price", { zero: true }), vNum(payload.fee, "fee", { zero: true }), vDate(payload.txn_at, "date"), vText(payload.notes)];
-  await withTransaction(async (client) => {
+  return withTransaction(async (client): Promise<ActionResult> => {
     if (side === "SELL") {
       // Same per-ticker lock the position-recompute trigger takes: a concurrent
       // trade waits here, so the held-lots check and the insert can't interleave.
       await client.query(`SELECT pg_advisory_xact_lock(hashtext('recompute_stock_position:' || $1))`, [ticker]);
       const { rows } = await client.query(`SELECT lots FROM portfolio_positions WHERE ticker = $1`, [ticker]);
       const held = rows[0]?.lots ?? 0;
-      if (lots > held) throw new Error(`Cannot sell ${lots} lots; only ${held} held`);
+      if (lots > held) return { error: `Cannot sell ${lots} lots; only ${held} held` };
     }
     await client.query(
       `INSERT INTO stock_transactions (ticker, side, lots, price, fee, txn_at, notes) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       values,
     );
+    return {};
   });
 }
 
@@ -281,32 +337,34 @@ export async function insertGoldPurchase(payload: {
   purchased_at: string;
   notes: string;
   side?: string;
-}) {
+}): Promise<ActionResult> {
   await requireSession();
-  const now = new Date().toISOString();
-  await getPool().query(
+  const venue = vText(payload.venue, 30);
+  const values = [venue, vNum(payload.grams, "grams"), vNum(payload.buy_price_per_gram, "price"), vDate(payload.purchased_at, "date"), new Date().toISOString(), vText(payload.notes), vSide(payload.side)];
+  return withHoldingCheck("gold", async () => venue, (client) => client.query(
     `INSERT INTO gold_purchases (venue, grams, buy_price_per_gram, purchased_at, updated_at, notes, side) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [vText(payload.venue, 30), vNum(payload.grams, "grams"), vNum(payload.buy_price_per_gram, "price"), vDate(payload.purchased_at, "date"), now, vText(payload.notes), vSide(payload.side)],
-  );
+    values,
+  ));
 }
 
 export async function updateGoldPurchase(
   id: number,
   payload: { grams: number; buy_price_per_gram: number; notes: string; purchased_at: string },
-) {
+): Promise<ActionResult> {
   await requireSession();
-  await getPool().query(
+  const values = [vNum(payload.grams, "grams"), vNum(payload.buy_price_per_gram, "price"), vText(payload.notes), vDate(payload.purchased_at, "date"), new Date().toISOString(), vId(id)];
+  return withHoldingCheck("gold", rowKey("gold", id), (client) => client.query(
     `UPDATE gold_purchases SET grams=$1, buy_price_per_gram=$2, notes=$3, purchased_at=$4, updated_at=$5 WHERE id=$6`,
-    [vNum(payload.grams, "grams"), vNum(payload.buy_price_per_gram, "price"), vText(payload.notes), vDate(payload.purchased_at, "date"), new Date().toISOString(), vId(id)],
-  );
+    values,
+  ));
 }
 
-export async function deactivateGoldPurchase(id: number) {
+export async function deactivateGoldPurchase(id: number): Promise<ActionResult> {
   await requireSession();
-  await getPool().query(
+  return withHoldingCheck("gold", rowKey("gold", id), (client) => client.query(
     `UPDATE gold_purchases SET active = false, updated_at = $1 WHERE id = $2`,
     [new Date().toISOString(), vId(id)],
-  );
+  ));
 }
 
 // ── Funds ──
@@ -329,18 +387,19 @@ export async function insertFundPurchase(payload: {
   purchased_at: string;
   notes: string;
   side?: string;
-}) {
+}): Promise<ActionResult> {
   await requireSession();
-  const now = new Date().toISOString();
-  await getPool().query(
+  const fundCode = vText(payload.fund_code, 40);
+  const values = [
+    fundCode, vText(payload.fund_name, 300), vText(payload.platform, 30), vText(payload.currency, 5),
+    vNum(payload.units, "units"), vNum(payload.buy_nav_per_unit, "NAV"), vDate(payload.purchased_at, "date"), new Date().toISOString(),
+    vText(payload.notes), vSide(payload.side),
+  ];
+  return withHoldingCheck("fund", async () => fundCode, (client) => client.query(
     `INSERT INTO fund_purchases (fund_code, fund_name, platform, currency, units, buy_nav_per_unit, purchased_at, updated_at, notes, side)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [
-      vText(payload.fund_code, 40), vText(payload.fund_name, 300), vText(payload.platform, 30), vText(payload.currency, 5),
-      vNum(payload.units, "units"), vNum(payload.buy_nav_per_unit, "NAV"), vDate(payload.purchased_at, "date"), now,
-      vText(payload.notes), vSide(payload.side),
-    ],
-  );
+    values,
+  ));
 }
 
 export async function updateFundPurchase(
@@ -353,23 +412,24 @@ export async function updateFundPurchase(
     notes: string;
     purchased_at: string;
   },
-) {
+): Promise<ActionResult> {
   await requireSession();
-  await getPool().query(
+  const values = [
+    vText(payload.platform, 30), vText(payload.currency, 5), vNum(payload.units, "units"), vNum(payload.buy_nav_per_unit, "NAV"),
+    vText(payload.notes), vDate(payload.purchased_at, "date"), new Date().toISOString(), vId(id),
+  ];
+  return withHoldingCheck("fund", rowKey("fund", id), (client) => client.query(
     `UPDATE fund_purchases SET platform=$1, currency=$2, units=$3, buy_nav_per_unit=$4, notes=$5, purchased_at=$6, updated_at=$7 WHERE id=$8`,
-    [
-      vText(payload.platform, 30), vText(payload.currency, 5), vNum(payload.units, "units"), vNum(payload.buy_nav_per_unit, "NAV"),
-      vText(payload.notes), vDate(payload.purchased_at, "date"), new Date().toISOString(), vId(id),
-    ],
-  );
+    values,
+  ));
 }
 
-export async function deactivateFundPurchase(id: number) {
+export async function deactivateFundPurchase(id: number): Promise<ActionResult> {
   await requireSession();
-  await getPool().query(
+  return withHoldingCheck("fund", rowKey("fund", id), (client) => client.query(
     `UPDATE fund_purchases SET active = false, updated_at = $1 WHERE id = $2`,
     [new Date().toISOString(), vId(id)],
-  );
+  ));
 }
 
 export async function insertFundDistribution(payload: {

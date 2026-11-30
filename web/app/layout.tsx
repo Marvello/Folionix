@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 // Read NEXT_PUBLIC_* at request time (runtime), so the image stays
-// environment-agnostic instead of baking the Supabase URL/key at build.
+// environment-agnostic instead of baking per-deploy values at build.
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({

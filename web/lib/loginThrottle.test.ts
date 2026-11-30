@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isLocked, recordFailure, clearFailures, tryAttempt } from "./loginThrottle";
+import { isLocked, recordFailure, clearFailures, tryAttempt, loginKeys } from "./loginThrottle";
 
 describe("loginThrottle", () => {
   it("admits only 5 of a concurrent burst (attempts reserved before bcrypt)", () => {
@@ -25,5 +25,13 @@ describe("loginThrottle", () => {
     expect(isLocked("x", 20 * 60_000 + 1)).toBe(false);
     clearFailures("x");
     expect(isLocked("x")).toBe(false);
+  });
+
+  it("uses no shared IP bucket when the client IP is unknown", () => {
+    expect(loginKeys("a@x", null)).toEqual(["email:a@x"]);
+    expect(loginKeys("a@x", "1.2.3.4")).toEqual(["email:a@x", "ip:1.2.3.4"]);
+    // An attacker hammering one email off-Cloudflare can't lock out another.
+    for (let i = 0; i < 6; i++) tryAttempt(loginKeys("victim@x", null), 2_000);
+    expect(tryAttempt(loginKeys("other@x", null), 2_001)).toBe(true);
   });
 });

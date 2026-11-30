@@ -169,7 +169,8 @@ export async function fetchCouponSchedule(series: string): Promise<CouponSchedul
         headers: FETCH_HEADERS,
       })
       if (!res.ok || !res.body) throw new Error(`KSEI ${res.status}`)
-      const html = await readCapped(res.body, MAX_HTML_BYTES)
+      // strict: a truncated page would parse as a short schedule / list
+      const html = await readCapped(res.body, MAX_HTML_BYTES, { strict: true })
       return parseKseiHtml(html)
     }, 3, 1000)
   } catch {
@@ -266,7 +267,8 @@ export async function fetchNewSecurities(): Promise<Array<NewSecurityRef & { kin
     return await withRetry(async () => {
       const res = await fetch(NEWSEC_URL, { signal: AbortSignal.timeout(20_000), headers: FETCH_HEADERS })
       if (!res.ok || !res.body) throw new Error(`KSEI new-sec ${res.status}`)
-      const html = await readCapped(res.body, MAX_HTML_BYTES)
+      // strict: a truncated page would parse as a short schedule / list
+      const html = await readCapped(res.body, MAX_HTML_BYTES, { strict: true })
       return parseNewSecurities(html)
         .map((r) => ({ ...r, kind: classifyBondTitle(r.title) }))
         .filter((r): r is NewSecurityRef & { kind: NewBondKind } => r.kind != null)
