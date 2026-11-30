@@ -219,7 +219,7 @@ app/src/graph/worker.ts        →  multi-agent deep runs (analysis_jobs queue �
 - CI: actions pinned by commit SHA, base images by digest; `.github/dependabot.yml` bumps both weekly.
 - Untrusted text (RSS / scraped pages) enters prompts only fenced in `<news><article>` and marked untrusted (`services/news.ts`). Publisher pages (`providers/article.ts`) are read capped at 512 KB, scanned only up to `</head>`, with bounded `[^<>]` regexes — never `[^>]+` over third-party HTML (was O(N²)).
 - Secrets via `.env` only, never hardcoded; `DATABASE_URL` and `AUTH_SECRET` are server-side only — never expose them via `NEXT_PUBLIC_*`
-- `npm audit`: plain `npm audit fix` hits ERESOLVE (app's `@eslint/js@10` hoists against web's eslint 9) — bump vulnerable packages with targeted `npm update <pkg>` instead; never `--force` (it "fixes" by downgrading eslint/next-auth). Accepted residue: `minimatch` <11 (lint-only, eslint 9/10 chain; v3 API can't take an override).
+- `npm audit`: plain `npm audit fix` hits ERESOLVE (app's `@eslint/js@10` hoists against web's eslint 9) — bump vulnerable packages with targeted `npm update <pkg>` instead; never `--force` (it "fixes" by downgrading eslint/next-auth). Accepted residue: `minimatch` 3.x (lint-only, web's eslint 9 chain; v3 API can't take an override). Web stays on eslint 9 until `eslint-plugin-react` supports 10; TypeScript stays 5.x until `typescript-eslint` supports 7.
 
 ## graphify
 

@@ -22,7 +22,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^4",
     "ai": "^7",
-    "dotenv": "^17",
+    "dotenv": "^18.0.10",
     "got-scraping": "^4.2.1",
     "grammy": "^1",
     "marked": "^18.0.6",
@@ -30,7 +30,7 @@
     "pg": "^8.23.0",
     "rss-parser": "^3",
     "tough-cookie": "^6.0.2",
-    "unpdf": "^1.8.1",
+    "unpdf": "^2.2.3",
     "yahoo-finance2": "^4.0.2"
   },
   "devDependencies": {
@@ -40,11 +40,11 @@
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.0.0",
     "esbuild": "^0.28",
-    "eslint": "^10.10.0",
+    "eslint": "^10.16.0",
     "globals": "^17.11.0",
     "tsx": "^4",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.67.0",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.0.0"
   },
   "engines": {

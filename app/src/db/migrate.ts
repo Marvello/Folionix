@@ -163,7 +163,7 @@ export async function runPendingMigrations(): Promise<string[]> {
         await client.query('commit')
       } catch (err) {
         await client.query('rollback').catch(() => {})
-        throw new Error(`migration ${file} failed: ${err instanceof Error ? err.message : String(err)}`)
+        throw new Error(`migration ${file} failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
       }
       console.log(`[migrate] applied ${file}`)
       applied.push(file)
