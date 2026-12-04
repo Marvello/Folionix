@@ -189,6 +189,7 @@ setting is explained on that page (source: `lib/settings.ts`).
 | `LLM_API_BASE` | LLM API endpoint |
 | `LLM_API_KEY` | LLM API key (if required) |
 | `TELEGRAM_TOKEN` / `TELEGRAM_CHAT_ID` | Bot token and allowed chat ID whitelist |
+| `TELEGRAM_ALERT_CHAT_ID` / `TELEGRAM_ALERT_THREAD_ID` | Optional: send alerts to a group (and forum topic) instead of the private chat; bot commands stay private-only |
 | `SEND_TELEGRAM` | `true`/`false` — enable/disable Telegram alerts |
 | `CACHE_MINUTES` | Skip re-fetch if data is fresh (default: `30`) |
 | `FINNHUB_API_KEY` | Optional; enables Finnhub fallback when yahoo-finance2 fails |

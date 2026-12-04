@@ -56,9 +56,10 @@ export function toPlainText(html: string): string {
  * retry_after, 5xx). A 400 entity-parse error is resent once as plain text so the
  * alert still arrives. Returns whether Telegram accepted the message.
  */
-export async function sendRequest(text: string, chatId: string, token: string): Promise<boolean> {
+export async function sendRequest(text: string, chatId: string, token: string, threadId?: number): Promise<boolean> {
   const url = `https://api.telegram.org/bot${token}/sendMessage`
-  let body: Record<string, unknown> = { chat_id: chatId, text, parse_mode: 'HTML' }
+  const target: Record<string, unknown> = threadId ? { chat_id: chatId, message_thread_id: threadId } : { chat_id: chatId }
+  let body: Record<string, unknown> = { ...target, text, parse_mode: 'HTML' }
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     let waitMs = 1000 * attempt
     try {
@@ -72,7 +73,7 @@ export async function sendRequest(text: string, chatId: string, token: string): 
       const err = await res.json().catch(() => ({})) as { description?: string; parameters?: { retry_after?: number } }
       console.error(`[telegram] attempt ${attempt} failed (${res.status}):`, err.description ?? err)
       if (res.status === 400 && body.parse_mode && /parse entities/i.test(err.description ?? '')) {
-        body = { chat_id: chatId, text: toPlainText(text) }
+        body = { ...target, text: toPlainText(text) }
         attempt--   // the plain-text resend doesn't count against transient retries
         continue
       }
@@ -86,10 +87,16 @@ export async function sendRequest(text: string, chatId: string, token: string): 
   return false
 }
 
-/** Send `text` (Telegram HTML), chunked. Returns true only if every chunk was delivered. */
+/**
+ * Send `text` (Telegram HTML), chunked. Returns true only if every chunk was delivered.
+ * Alerts go to TELEGRAM_ALERT_CHAT_ID (+ optional forum topic TELEGRAM_ALERT_THREAD_ID) when set,
+ * else to TELEGRAM_CHAT_ID — which stays the bot's private-chat command whitelist (bot.ts).
+ */
 export async function sendTelegram(text: string, chatId?: string): Promise<boolean> {
   const token = process.env.TELEGRAM_TOKEN
-  const targetId = chatId ?? process.env.TELEGRAM_CHAT_ID
+  const alertChat = process.env.TELEGRAM_ALERT_CHAT_ID || undefined
+  const targetId = chatId ?? alertChat ?? process.env.TELEGRAM_CHAT_ID
+  const threadId = !chatId && alertChat ? Number(process.env.TELEGRAM_ALERT_THREAD_ID) || undefined : undefined
   if (!token || !targetId) {
     console.warn('[telegram] TELEGRAM_TOKEN or TELEGRAM_CHAT_ID not set — skipping')
     return false
@@ -97,7 +104,7 @@ export async function sendTelegram(text: string, chatId?: string): Promise<boole
 
   let ok = true
   for (const chunk of chunkText(text)) {
-    ok = (await sendRequest(chunk, targetId, token)) && ok
+    ok = (await sendRequest(chunk, targetId, token, threadId)) && ok
   }
   return ok
 }
