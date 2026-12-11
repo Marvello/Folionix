@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { getProviders, signIn } from "next-auth/react";
 import { Field, PrimaryButton } from "@/components/Form";
 
@@ -12,6 +13,7 @@ export default function LoginPage() {
   const [hasError, setHasError] = useState(false);
   const [ssoDenied, setSsoDenied] = useState(false);
   const [hasAuthentik, setHasAuthentik] = useState(false);
+  const [ssoLoading, setSsoLoading] = useState(false);
 
   useEffect(() => {
     const error = new URLSearchParams(window.location.search).get("error");
@@ -21,7 +23,27 @@ export default function LoginPage() {
       else setHasError(true);
     }
     getProviders().then((p) => setHasAuthentik(Boolean(p?.authentik)));
+    // Back from Authentik restores this page from bfcache with the spinner
+    // still on; reset it so the buttons work again.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setSsoLoading(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
+
+  async function handleSso() {
+    setSsoLoading(true);
+    setHasError(false);
+    setSsoDenied(false);
+    try {
+      // Navigates away to Authentik on success; the spinner stays up until then.
+      await signIn("authentik", { redirectTo: "/" });
+    } catch {
+      setSsoLoading(false);
+      setHasError(true);
+    }
+  }
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
@@ -88,16 +110,21 @@ export default function LoginPage() {
             className="w-full rounded-md border border-edge bg-page px-3 py-2 text-sm focus:border-btn"
           />
         </Field>
-        <PrimaryButton disabled={loading} className="w-full">
+        <PrimaryButton disabled={loading || ssoLoading} className="w-full">
           {loading ? "Signing in…" : "Sign in"}
         </PrimaryButton>
         {hasAuthentik && (
           <button
             type="button"
-            onClick={() => signIn("authentik", { redirectTo: "/" })}
-            className="mt-3 w-full rounded-md border border-edge px-3 py-2 text-sm hover:border-btn"
+            onClick={handleSso}
+            disabled={loading || ssoLoading}
+            aria-busy={ssoLoading}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-edge px-3 py-2 text-sm hover:border-btn disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Sign in with Authentik
+            {ssoLoading && (
+              <Loader2 size={14} strokeWidth={1.5} className="animate-spin motion-reduce:animate-none" aria-hidden />
+            )}
+            {ssoLoading ? "Redirecting to Authentik…" : "Sign in with Authentik"}
           </button>
         )}
       </form>
