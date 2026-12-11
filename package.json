@@ -2,20 +2,8 @@
   "name": "folionix-monorepo",
   "version": "1.0.0",
   "private": true,
-  "workspaces": [
-    "app",
-    "web",
-    "lib"
-  ],
   "engines": {
     "node": ">=24"
   },
-  "overrides": {
-    "adm-zip": "^0.6.1",
-    "fast-uri": "^3.1.4",
-    "@hono/node-server": "^2.0.5",
-    "postcss": "^8.5.10",
-    "esbuild": "^0.28.1",
-    "sharp": "^0.35.5"
-  }
+  "packageManager": "pnpm@12.29.0"
 }

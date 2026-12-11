@@ -24,7 +24,7 @@ already normalised), `updated_at`, `updated_by` (editor's email). No row = the
 - **Read by** `app/src/config/settings.ts`: runner, worker and bot overlay the
   rows onto `process.env` at boot and every 60s, so edits apply within a
   minute without a restart. Invalid rows are skipped; deleting a row restores
-  the boot-time `.env` value. One-shot CLI runs (`npm run portfolio`, …) do not
+  the boot-time `.env` value. One-shot CLI runs (`pnpm portfolio`, …) do not
   read it.
 
 ## Related

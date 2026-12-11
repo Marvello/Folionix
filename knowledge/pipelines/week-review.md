@@ -12,7 +12,7 @@ status: stable
 
 # week review
 
-CLI entry `npm run weekreview` (`runWeekReview`); scheduled by the graph
+CLI entry `pnpm weekreview` (`runWeekReview`); scheduled by the graph
 runner every Saturday ≥ 09:00 WIB, or on demand via the `/weekreview` bot
 command. `--no-send` skips Telegram + email. Each step is isolated — a
 failing step degrades its section instead of aborting the review.

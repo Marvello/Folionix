@@ -1,0 +1,17 @@
+# pnpm workspace + settings (pnpm >= 11 ignores the "pnpm" field and npm "workspaces"/"overrides" in package.json).
+packages:
+  - app
+  - web
+  - lib
+# Security pins from npm audit (moved from package.json "overrides").
+overrides:
+  "adm-zip": "^0.6.1"
+  "fast-uri": "^3.1.4"
+  "@hono/node-server": "^2.0.5"
+  "postcss": "^8.5.10"
+  "esbuild": "^0.28.1"
+  "sharp": "^0.35.5"
+# pnpm 12 fails the install on any dependency build script not listed here.
+allowBuilds:
+  # npm ran it (installs/validates the native binary; app/build.mjs bundles with esbuild).
+  esbuild: true

@@ -102,18 +102,18 @@ docker compose -f docker/docker-compose.yml up -d
 
 ```bash
 # Backend
-cd app && npm install
+cd app && pnpm install
 
-npm run portfolio     # full portfolio analysis + Telegram alerts
-npm run prices        # price-only refresh (no LLM)
-npm run prices -- BBCA TLKM  # specific tickers
-npm run watchlist     # watchlist analysis
-npm run bot           # Telegram bot (long-polling)
-npm run graph         # LangGraph orchestrator (long-running, signal-aware)
-npm run worker        # multi-agent analysis worker (drains analysis_jobs)
+pnpm portfolio     # full portfolio analysis + Telegram alerts
+pnpm prices        # price-only refresh (no LLM)
+pnpm prices BBCA TLKM  # specific tickers
+pnpm watchlist     # watchlist analysis
+pnpm bot           # Telegram bot (long-polling)
+pnpm graph         # LangGraph orchestrator (long-running, signal-aware)
+pnpm worker        # multi-agent analysis worker (drains analysis_jobs)
 
 # Frontend
-cd web && npm install && npm run dev    # http://localhost:3000
+cd web && pnpm install && pnpm dev    # http://localhost:3000
 ```
 
 ## Project Structure

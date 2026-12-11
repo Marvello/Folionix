@@ -12,7 +12,7 @@ status: stable
 
 # portfolio analysis
 
-CLI entry `npm run portfolio [TICKERS]` (`runPortfolioPipeline`). For each active position:
+CLI entry `pnpm portfolio [TICKERS]` (`runPortfolioPipeline`). For each active position:
 
 1. [fetchStock](../datasets/yahoo-finance2-market-data.md) → save
    [stock_snapshots](../tables/stock-snapshots.md) (skipped on cache hit).

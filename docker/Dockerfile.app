@@ -2,21 +2,27 @@
 # docker/Dockerfile.app
 FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS deps
 WORKDIR /repo
-COPY package.json package-lock.json ./
+# pnpm workspace: install the version package.json pins ("packageManager").
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY lib/ ./lib/
 COPY app/package.json ./app/
-# mkdir: app/node_modules only exists when npm has to nest something (see the
-# runner stage) — keep the COPY there valid either way.
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci --omit=dev -w app && mkdir -p app/node_modules
+COPY web/package.json ./web/
+# pnpm deploy writes a self-contained copy of app's prod deps (real dirs, no
+# links into the workspace store) to /out — the runner copies only node_modules.
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter folionix-app --prod && \
+    pnpm deploy --filter folionix-app --prod /out
 
 FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8 AS builder
 WORKDIR /repo
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY lib/ ./lib/
 COPY app/package.json ./app/
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci -w app
+COPY web/package.json ./web/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter folionix-app
 COPY app/ ./app/
 RUN cd app && node build.mjs
 
@@ -26,12 +32,7 @@ ENV GIT_COMMIT=$GIT_COMMIT
 WORKDIR /app
 RUN addgroup -S appuser && adduser -S appuser -G appuser
 COPY --from=builder /repo/app/dist ./dist
-COPY --from=deps /repo/node_modules ./node_modules
-# Some prod deps can't always hoist to the root node_modules (nodemailer@10
-# was nested under the workspace while next-auth pinned a ^7||^8 peer), so npm
-# nests them under the workspace. Merge those in too or the esbuild-external
-# imports 404 at runtime. Empty dir when everything hoisted.
-COPY --from=deps /repo/app/node_modules ./node_modules
+COPY --from=deps /out/node_modules ./node_modules
 # Migration SQL is read at runtime by src/db/migrate.ts (found by walking up
 # from the workdir for db/migrations), so it must ship inside the image.
 COPY db/ ./db/

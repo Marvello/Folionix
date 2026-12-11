@@ -43,7 +43,7 @@ is after the 17:00 fund NAV sweep so the two daily jobs do not land on one
 cycle. The latch is in-memory, so a process restart later the same day re-runs
 the sweep, which matches every other daily job in the runner.
 
-Manual: `npm run fundamentals`, optionally with tickers.
+Manual: `pnpm fundamentals`, optionally with tickers.
 
 ## Related
 

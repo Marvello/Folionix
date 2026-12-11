@@ -12,7 +12,7 @@ status: stable
 
 # orchestrator (outer graph)
 
-Replaces cron with a session- and signal-aware loop (`npm run graph`,
+Replaces cron with a session- and signal-aware loop (`pnpm graph`,
 `app/src/graph/runner.ts`). Each tick invokes the compiled graph
 (`app/src/graph/orchestrator.ts`):
 `detect_session → refresh_prices → fetch_news → check_signals → route`.

@@ -12,7 +12,7 @@ status: stable
 
 # watchlist analysis
 
-CLI entry `npm run watchlist` (`runWatchlistPipeline`). Iterates the
+CLI entry `pnpm watchlist` (`runWatchlistPipeline`). Iterates the
 [watchlist](../tables/watchlist.md):
 
 1. [fetchStock](../datasets/yahoo-finance2-market-data.md) → snapshot.

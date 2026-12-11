@@ -86,52 +86,52 @@ about schema, data sources, or metric definitions.
 
 ```bash
 # Backend setup
-cd app && npm install
+cd app && pnpm install
 
 # Run full portfolio analysis
-npm run portfolio
+pnpm portfolio
 
 # Price-only refresh (fill snapshots so dashboard prices aren't null)
-npm run prices
-npm run prices -- BBCA TLKM   # specific tickers
+pnpm prices
+pnpm prices BBCA TLKM   # specific tickers
 
 # Watchlist analysis
-npm run watchlist
+pnpm watchlist
 
 # Weekly review (all-asset WoW, allocation, activity, upcoming events, AI self-review + handover doc; --no-send skips email/Telegram)
-npm run weekreview
-npm run weekreview -- --no-send
+pnpm weekreview
+pnpm weekreview --no-send
 
 # Telegram bot (long-polling)
-npm run bot
+pnpm bot
 
 # Orchestrator (long-running, signal-aware)
-npm run graph
+pnpm graph
 
 # Multi-agent analysis worker (drains analysis_jobs; --enqueue seeds a deep run)
-npm run worker
-npm run worker -- --enqueue BBCA
+pnpm worker
+pnpm worker --enqueue BBCA
 
 # Next.js dashboard
-cd web && npm install && npm run dev    # http://localhost:3000
+cd web && pnpm install && pnpm dev    # http://localhost:3000
 
 # Peer valuation: IDX classification → peer groups → watchlist `peer` rows → own-history multiples → valuations (also weekly, ≥ 19:00 WIB)
-npm run peers
+pnpm peers
 
 # Refresh key stats, quarterly financials and splits (also runs daily at 18:00 WIB)
-npm run fundamentals
-npm run fundamentals -- BBCA BSSR
+pnpm fundamentals
+pnpm fundamentals BBCA BSSR
 
 # Apply pending migrations by hand (also runs automatically at service startup)
-npm run migrate
-npm run migrate -- --check   # report pending, exit 1, apply nothing
+pnpm migrate
+pnpm migrate --check   # report pending, exit 1, apply nothing
 
 # Tests + typecheck
-cd app && npm test
-cd app && npm run typecheck
+cd app && pnpm test
+cd app && pnpm typecheck
 
 # Build production bundles
-cd app && npm run build
+cd app && pnpm build
 ```
 
 ## Docker
@@ -144,7 +144,7 @@ docker compose -f docker/docker-compose.yml logs -f folionix-graph
 ```
 
 `folionix-bot`/`folionix-graph` reach host Ollama via `extra_hosts: ollama-host:host-gateway`. Pin a specific deploy with `FOLIONIX_TAG=<sha8> docker compose -f docker/docker-compose.yml up -d` (CI pushes sha-tagged images alongside `:latest`; default is `latest`).
-CI/CD: GitHub Actions (`.github/workflows/build.yml`) builds/pushes two multi-arch (`linux/amd64`, `linux/arm64`) images to Docker Hub, gated on tsc + vitest (against a Postgres 18 service: `schema.sql` + every migration applied, then `migrate --check`, plus the `*.integration.test.ts` live-DB tests) + web tsc/test/build: the Node image `marvellooni/folionix-app` (from `docker/Dockerfile.app`, build context: repo root) and the Next.js web image `marvellooni/folionix-web` (from `docker/Dockerfile.web`; `NEXT_PUBLIC_*` are read at runtime via `window.__ENV` injection, not baked at build). Each arch builds natively (amd64 on `ubuntu-26.04`, arm64 on `ubuntu-24.04-arm` — no QEMU) with `type=gha` layer caching, pushes by digest, and a `merge` job assembles the multi-arch `:latest` + `:<sha8>` manifests. `docker/Dockerfile.app` installs deps in their own layer from the root `package.json` + `package-lock.json` plus `app/package.json` (`npm ci --omit=dev -w app` — this is an npm workspace monorepo; the root lockfile is the only one), then copies `app/` + `lib/` and runs `node build.mjs` — keep dependency edits in `app/package.json` and don't reorder those steps.
+CI/CD: GitHub Actions (`.github/workflows/build.yml`) builds/pushes two multi-arch (`linux/amd64`, `linux/arm64`) images to Docker Hub, gated on tsc + vitest (against a Postgres 18 service: `schema.sql` + every migration applied, then `migrate --check`, plus the `*.integration.test.ts` live-DB tests) + web tsc/test/build: the Node image `marvellooni/folionix-app` (from `docker/Dockerfile.app`, build context: repo root) and the Next.js web image `marvellooni/folionix-web` (from `docker/Dockerfile.web`; `NEXT_PUBLIC_*` are read at runtime via `window.__ENV` injection, not baked at build). Each arch builds natively (amd64 on `ubuntu-26.04`, arm64 on `ubuntu-24.04-arm` — no QEMU) with `type=gha` layer caching, pushes by digest, and a `merge` job assembles the multi-arch `:latest` + `:<sha8>` manifests. This is a **pnpm 12 workspace** (`pnpm-workspace.yaml`: packages app/web/lib, security `overrides`, `allowBuilds`; root `package.json` pins `packageManager`; `pnpm-lock.yaml` at the root is the only lockfile; web depends on `@folionix/lib` as `workspace:*`). Both Dockerfiles install pnpm from that pin and copy every workspace `package.json` before installing (a frozen install needs all importers). `docker/Dockerfile.app`: deps stage runs `pnpm deploy --filter folionix-app --prod /out` — a self-contained prod `node_modules` the runner copies (esbuild bundles with `packages: 'external'`, so every runtime dep must be in it); builder stage installs app with dev deps and runs `node build.mjs` — keep dependency edits in `app/package.json` and don't reorder those steps. `docker/Dockerfile.web`: `pnpm install --filter web...` then the Next standalone build (its pnpm symlinks are relative, so COPY keeps them working).
 
 ## Architecture
 
@@ -172,7 +172,7 @@ app/src/graph/worker.ts        →  multi-agent deep runs (analysis_jobs queue �
 - **app/src/db/db.ts**: Postgres data layer — a `node-postgres` pool over `DATABASE_URL`, raw parameterised SQL through a local `q()` helper. Date/timestamp OIDs (1082/1114/1184) are parsed as ISO strings so callers can `.slice()` and compare them. Tables: `stock_snapshots`, `llm_analyses`, `news_cache`, `news_sentiments`, `stock_transactions`, `portfolio_positions`, `stock_dividends`, `watchlist`, `gold_purchases`, `gold_snapshots`, `fund_catalog`, `fund_snapshots`, `fund_purchases`, `fund_distributions`, `bond_holdings`, `bond_registrations`, `weekly_reviews`, `analysis_jobs`, `persona_analyses`, `stock_key_stats`, `stock_financials`, `corporate_actions`; views `latest_snapshots`/`latest_analyses`/`latest_gold_prices`/`latest_fund_navs`/`fund_product_summary`/`corporate_actions_all`; RPC `recommendation_accuracy`, `claim_analysis_job` (atomic `FOR UPDATE SKIP LOCKED` job claim). Stocks are now transaction-backed: `stock_transactions` is the source of truth (BUY/SELL ledger); `portfolio_positions` (avg_price, lots, `realized_pnl`) is a derived cache recomputed by statement-level triggers (once per affected ticker per statement, advisory-locked per ticker) — never write it directly. Ledger money/quantity columns are `numeric` (migration 046); both pg pools parse numeric (OID 1700) to JS numbers. `gold_purchases`/`fund_purchases` carry a `side` (BUY default | SELL); holdings are netted buys − sells.
 - **app/src/bot/bot.ts**: grammy Telegram bot with chat ID whitelisting. All 16 commands. `/add`/`/wadd` call `runPriceRefresh` after adding.
 - **web/**: Next.js + Tailwind dashboard (App Router). The stock detail page is tabbed — Overview (Key Stats), Analysis, Financials, Actions, History — with tab state in `?tab=` searchParams so it stays an async Server Component and each render queries only the active tab's tables. Dashboard, Stocks and Bonds share a period filter (`components/YearFilter.tsx` + `web/lib/period.ts`: last 3 WIB years + All time; dashboard via `?period=`). Only flows follow it (income, fees, realized); net worth and unrealized P&L are always as of now. Per-year realized: `aggregatePortfolio({ realizedScope })` — stocks re-fold `stock_transactions` with `stockRealizedSells` (lib/ledger.ts, mirrors the `recompute_stock_position()` trigger incl. fees), gold/funds sum `foldWeightedAvg().sells` in the period; All time reads `portfolio_positions.realized_pnl`. Pure tab and stat-group logic lives in `web/lib/tabs.ts` and `web/lib/keystats.ts` with `.test.ts` siblings, because `web/vitest.config.ts` runs `environment: "node"` with no jsdom. `web/lib/format.ts` holds web-only display helpers; shared logic (`sanitizeHtml`, `escapeHtml`, `calcPnl`, …) is imported from `@folionix/lib` — don't re-implement it in web. Every Server Action in `web/app/actions.ts` calls `requireSession()` and validates its input server-side (`proxy.ts` is not a security boundary for actions). Pages: Dashboard, Portfolio (+CRUD), Watchlist (+CRUD), News, Gold (+CRUD, holdings valued at venue sell-back price), Funds (+CRUD, add via `fund_catalog` autocomplete search, holdings valued at latest NAV), Bonds (+CRUD, valued at par/principal), Reviews (read-only weekly-review reports rendered from markdown, with copy-to-clipboard handover doc), Settings (runtime tunables from `app_settings`, each with its explanation; edit dialog validates via `lib/settings.ts`). Reads/writes Postgres directly through its own `pg` pool (`web/lib/db.ts`); there is no backend API in the path. Login is email + password via NextAuth Credentials + bcrypt against `public.users` (`web/lib/auth.ts`, JWT sessions), gated by `web/proxy.ts`; there is no public sign-up. Optional **Authentik SSO** (Auth.js `authentik` provider, on only when `AUTH_AUTHENTIK_ISSUER` is set): `web/lib/oidcUser.ts` binds Authentik's `iss#sub` to a `users` row (`users.oidc_subject`, migration 052) on the first login with a *verified* matching email, then matches only on that subject; it refuses anything else (SSO never creates accounts); the `jwt` callback gives the SSO session the DB user id (or returns null), so both login types produce the same session. Sessions last 7 days; ops (sign-everyone-out, add user, rebind SSO) in `knowledge/runbooks/auth.md`.
-- **app/src/services/fundamentals.ts**: `refreshFundamentals` — daily sweep over held + watchlist tickers through `utils/mapPool`, writing `stock_key_stats`, `stock_financials` and `corporate_actions` (SPLIT). Per-ticker failures are recorded and skipped, never fatal. Scheduled at `FUNDAMENTALS_HOUR_WIB` (18:00 WIB) by the graph runner; manual via `npm run fundamentals`. **Currency caveat**: yahoo quotes IDX prices in IDR but reports `bookValue` in the issuer's financial currency, so `price_to_book` goes through `correctPriceToBook` and `book_value` is converted with the fx rate (BSSR's raw P/B is 48,529 against a true ~3.0). `trailing_eps`/`forward_eps` are already in the quote currency and are NOT converted. Same trap in `fetchDividendAmount` (dividend-schedule fallback when IDX gives no amount): `trailingAnnualDividendRate` is in the financial currency (AADI: USD) and is converted to IDR.
+- **app/src/services/fundamentals.ts**: `refreshFundamentals` — daily sweep over held + watchlist tickers through `utils/mapPool`, writing `stock_key_stats`, `stock_financials` and `corporate_actions` (SPLIT). Per-ticker failures are recorded and skipped, never fatal. Scheduled at `FUNDAMENTALS_HOUR_WIB` (18:00 WIB) by the graph runner; manual via `pnpm fundamentals`. **Currency caveat**: yahoo quotes IDX prices in IDR but reports `bookValue` in the issuer's financial currency, so `price_to_book` goes through `correctPriceToBook` and `book_value` is converted with the fx rate (BSSR's raw P/B is 48,529 against a true ~3.0). `trailing_eps`/`forward_eps` are already in the quote currency and are NOT converted. Same trap in `fetchDividendAmount` (dividend-schedule fallback when IDX gives no amount): `trailingAnnualDividendRate` is in the financial currency (AADI: USD) and is converted to IDR.
 - **Peer valuation** (`app/src/services/peers.ts`, `app/src/ai/valuation.ts`, migration 049): the official IDX-IC classification for every listing (`providers/idx.ts fetchClassifications` — IDX `/primary/ListedCompany/GetCompanyProfiles`; the `/support/...` stock-screener API is behind a Cloudflare JS challenge) → `stock_classification`. Each **holding** gets peers = same sub-industry (industry when < 3), top 8 by market cap → `stock_peers`; peers are added to the watchlist as kind `peer` with a reason ("Peer of BBCA, BMRI · Bank") and get **full watchlist treatment**; the refresh only ever touches `peer` rows, skips held tickers, and the UI can promote a peer to `user`. Valuation is a pure 3-way comparison on the sector-appropriate multiple (Keuangan P/B↔ROE; consumer/health P/E↔earnings growth; infra/transport/industrials EV/EBITDA↔EBITDA margin; energy/basic materials EV/EBITDA on 4-yr avg EBITDA↔net debt/EBITDA; tech or loss-making P/S↔revenue growth; property P/B↔dividend yield): vs peer median (±15% on par, ≥ 3 peers), quality metric vs peers (does it justify the gap), vs own 4-yr average (`stock_annual_multiples`, yahoo annuals + year-end price). All money fx-corrected to IDR in code (yahoo's own EV/EBITDA is wrong for USD reporters). Result → `stock_valuation` (summary + jsonb), read by the analysis prompt (VALUATION block; DEEP restores a grounded Sector Comparison), persona prompts, the relative valuation sub-score, and the holdings table's Peers row. Weekly refresh claims `scheduled_runs('peer-refresh', <week Monday>)` at ≥ 19:00 WIB; valuations are recomputed daily after the 18:00 fundamentals sweep.
 - **app/src/services/watchlist.ts**: `loadWatchlist`, `addToWatchlist`, `removeFromWatchlist`; splits user vs ai_suggested rows.
 - **lib/format.ts**: Shared helpers (fmtIdr, fmtCap, calcPnl, pnlIcon, normalizeTicker, valueHolding, sanitizeHtml, WIB).
@@ -181,7 +181,7 @@ app/src/graph/worker.ts        →  multi-agent deep runs (analysis_jobs queue �
 - **app/src/services/gold.ts**: `refreshGoldPrices` (cermati GraphQL → gold_snapshots; after writing, fires a Telegram alert per venue whose mid moved ≥ `GOLD_ALERT_PCT` since the previous pull via the pure `evaluateGoldAlert`), `listGoldHoldings` (valued at venue sell-back price). Re-exports `addGoldPurchase`/`deactivateGoldPurchase`.
 - **app/src/services/funds.ts**: `refreshFundNavs` (cermati REST sweep → fund_catalog + fund_snapshots), `listFundHoldings` (valued at latest NAV via `latest_fund_navs` view). Mutations are web-only.
 - **app/src/services/bonds.ts**: `listBondHoldings` (valued at par, days to maturity computed), `syncBondCouponSchedules` (KSEI HTML scrape for SR/ORI/SBR/ST series), `recordCouponPayment`, `checkNewBondRegistrations` (twice-daily 09:00+15:00 WIB: scrapes KSEI new-securities registrations via `providers/ksei` `fetchNewSecurities`, reads each new corporate bond/sukuk/NCD's top coupon from its registration PDF via `fetchCoupon`+`unpdf`, and Telegram-alerts only when the coupon exceeds `BOND_ALERT_MIN_COUPON_PCT`, or flags "coupon unknown" when the PDF can't be parsed; dedup by KSEI ref no in `bond_registrations`, first run seeds silently). Mutations are web-only.
-- **app/src/services/weekReview.ts**: `runWeekReview` — weekly retrospective (all assets WoW via shared `lib/aggregate.ts` incl. gold price / fund NAV per-unit moves; allocation & concentration — class share of net worth, top-5 holdings, ⚠️ above 60% class / 20% single holding except sovereign bonds (`series_type` ≠ CORP), per-holding values via `aggregatePortfolio` on that holding's rows; activity — trades, income received, fees by WIB day in (weekStart, weekEnd]; coming up — held-ticker dividend ex/pay dates + bond coupons in 14 days, maturities in 90; recommendation ledger + `recommendation_accuracy` RPC, local-LLM self-critique, external-LLM handover doc) saved to `weekly_reviews`, emailed via Brevo (`services/email.ts`) and pinged to Telegram. Scheduled Saturday ≥ 09:00 WIB by the graph runner; manual via `/weekreview` bot command or `npm run weekreview`.
+- **app/src/services/weekReview.ts**: `runWeekReview` — weekly retrospective (all assets WoW via shared `lib/aggregate.ts` incl. gold price / fund NAV per-unit moves; allocation & concentration — class share of net worth, top-5 holdings, ⚠️ above 60% class / 20% single holding except sovereign bonds (`series_type` ≠ CORP), per-holding values via `aggregatePortfolio` on that holding's rows; activity — trades, income received, fees by WIB day in (weekStart, weekEnd]; coming up — held-ticker dividend ex/pay dates + bond coupons in 14 days, maturities in 90; recommendation ledger + `recommendation_accuracy` RPC, local-LLM self-critique, external-LLM handover doc) saved to `weekly_reviews`, emailed via Brevo (`services/email.ts`) and pinged to Telegram. Scheduled Saturday ≥ 09:00 WIB by the graph runner; manual via `/weekreview` bot command or `pnpm weekreview`.
 - **lib/aggregate.ts**: `aggregatePortfolio` — pure portfolio-wide aggregation (net worth, capital, income, fees, total return, per-product summary) shared by the web dashboard and the week review. Root `lib/` is the `@folionix/lib` workspace package; web imports it directly (`import { aggregatePortfolio } from "@folionix/lib"`).
 
 ## Key Configuration
@@ -202,7 +202,7 @@ app/src/graph/worker.ts        →  multi-agent deep runs (analysis_jobs queue �
 - P&L status emoji: 🟢 PROFIT, ⚪ BREAKEVEN, 🟡 SMALL LOSS, 🔴 LOSS
 - All persistent data lives in Postgres (no local JSON/SQLite source of truth)
 - Web CRUD (every add/edit) opens a centered modal dialog via `web/components/Modal.tsx`, never an inline form between rows (see `knowledge/design.md` → Components → Dialogs)
-- Migrations are tracked in `public.schema_migrations` (version, name, applied_at, checksum). Every new file in `db/migrations/` **must end** with `insert into public.schema_migrations (version, name) values ('NNN', 'NNN_name') on conflict do nothing;` and must **not** contain its own BEGIN/COMMIT (the runner rejects it). Pending migrations are applied automatically at startup by `app/src/db/migrate.ts` — `runPendingMigrations()` runs before `bot.ts`, `runner.ts` and `worker.ts` begin work, applying missing files in numeric order, each in its own transaction with `lock_timeout 10s`, under a `pg_advisory_lock` so the three services can start together (the migrator session disables the pool's 30s `statement_timeout`). A failing migration rolls back and the process exits non-zero. Run it by hand with `npm run migrate`, or `npm run migrate -- --check` (reports pending **and applied files edited since they ran** — sha256 checksums — and exits 1 on either; CI runs it). Never edit an applied migration: the edit never runs; add a new one. The runner **never bootstraps**: an absent `schema_migrations` is a hard error. `db/schema.sql` is the consolidated snapshot of 001–039 and registers all of them; `SCHEMA_BASELINE` (`'039'`) is the highest migration in every live database, the runner never executes anything at or below it, and files up to it were removed from `db/migrations/` (2026-10-06, after confirming every live ledger complete) — they live in git history. Bump `SCHEMA_BASELINE` only when a migration is in every live database **and** folded into `schema.sql`.
+- Migrations are tracked in `public.schema_migrations` (version, name, applied_at, checksum). Every new file in `db/migrations/` **must end** with `insert into public.schema_migrations (version, name) values ('NNN', 'NNN_name') on conflict do nothing;` and must **not** contain its own BEGIN/COMMIT (the runner rejects it). Pending migrations are applied automatically at startup by `app/src/db/migrate.ts` — `runPendingMigrations()` runs before `bot.ts`, `runner.ts` and `worker.ts` begin work, applying missing files in numeric order, each in its own transaction with `lock_timeout 10s`, under a `pg_advisory_lock` so the three services can start together (the migrator session disables the pool's 30s `statement_timeout`). A failing migration rolls back and the process exits non-zero. Run it by hand with `pnpm migrate`, or `pnpm migrate --check` (reports pending **and applied files edited since they ran** — sha256 checksums — and exits 1 on either; CI runs it). Never edit an applied migration: the edit never runs; add a new one. The runner **never bootstraps**: an absent `schema_migrations` is a hard error. `db/schema.sql` is the consolidated snapshot of 001–039 and registers all of them; `SCHEMA_BASELINE` (`'039'`) is the highest migration in every live database, the runner never executes anything at or below it, and files up to it were removed from `db/migrations/` (2026-10-06, after confirming every live ledger complete) — they live in git history. Bump `SCHEMA_BASELINE` only when a migration is in every live database **and** folded into `schema.sql`.
 
 ## Security
 
@@ -219,7 +219,7 @@ app/src/graph/worker.ts        →  multi-agent deep runs (analysis_jobs queue �
 - CI: actions pinned by commit SHA, base images by digest; `.github/dependabot.yml` bumps both weekly.
 - Untrusted text (RSS / scraped pages) enters prompts only fenced in `<news><article>` and marked untrusted (`services/news.ts`). Publisher pages (`providers/article.ts`) are read capped at 512 KB, scanned only up to `</head>`; `<meta>` attributes are read by a sticky, length-bounded attribute scanner (`metaTags`) — never an unbounded `[^>]+` regex over third-party HTML (was O(N²)).
 - Secrets via `.env` only, never hardcoded; `DATABASE_URL` and `AUTH_SECRET` are server-side only — never expose them via `NEXT_PUBLIC_*`
-- `npm audit`: plain `npm audit fix` hits ERESOLVE (app's `@eslint/js@10` hoists against web's eslint 9) — bump vulnerable packages with targeted `npm update <pkg>` instead; never `--force` (it "fixes" by downgrading eslint/next-auth). Accepted residue: `minimatch` 3.x (lint-only, web's eslint 9 chain; v3 API can't take an override). Web stays on eslint 9 until `eslint-plugin-react` supports 10; TypeScript stays 5.x until `typescript-eslint` supports 7.
+- `pnpm audit`: pin vulnerable transitive deps in `pnpm-workspace.yaml` `overrides` (pnpm ignores package.json `overrides`), or `pnpm update <pkg>`. pnpm doesn't hoist, so the old npm ERESOLVE clash (app's `@eslint/js@10` vs web's eslint 9) is gone. Web stays on eslint 9 until `eslint-plugin-react` supports 10; TypeScript stays 5.x until `typescript-eslint` supports 7.
 
 ## graphify
 

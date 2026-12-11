@@ -27,7 +27,7 @@ PostgREST, no backend API between the web app and the database.
   migrations `001`–`039` and registers all of them in `schema_migrations`.
 - **`migrations/NNN_name.sql`** — incremental schema changes, applied
   **automatically at service startup** by `app/src/db/migrate.ts` (advisory-locked,
-  one transaction per file, `npm run migrate -- --check` to report). Files must not
+  one transaction per file, `pnpm migrate --check` to report). Files must not
   contain their own BEGIN/COMMIT. CI applies `schema.sql` + all migrations to a
   throwaway Postgres on every push.
 
@@ -73,8 +73,8 @@ By hand:
 
 ```bash
 cd app
-npm run migrate              # apply pending
-npm run migrate -- --check   # report pending, exit 1, apply nothing
+pnpm migrate              # apply pending
+pnpm migrate --check   # report pending, exit 1, apply nothing
 ```
 
 Or straight through psql, transaction-wrapped so a parse error rolls back:

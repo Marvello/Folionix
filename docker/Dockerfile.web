@@ -1,14 +1,17 @@
 # syntax=docker/dockerfile:1.7
 FROM node:24-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS builder
 WORKDIR /repo
-COPY package.json package-lock.json ./
+# pnpm workspace: install the version package.json pins ("packageManager").
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY lib/ ./lib/
 COPY web/package.json ./web/
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci -w web
+COPY app/package.json ./app/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter web...
 COPY web/ ./web/
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN cd web && npm run build
+RUN cd web && pnpm run build
 
 FROM node:24-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS runner
 WORKDIR /app

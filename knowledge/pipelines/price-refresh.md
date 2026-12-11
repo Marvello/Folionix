@@ -18,7 +18,7 @@ counts `{fetched, cached, errors}`. Cache-aware via `CACHE_MINUTES`; `force`
 bypasses it (manual refetch). `refresh_missing` self-heals tickers with no
 snapshot (e.g. a web-added position).
 
-Entry `npm run prices [TICKERS]` (`runPriceRefresh`). Also called inline by the bot on
+Entry `pnpm prices [TICKERS]` (`runPriceRefresh`). Also called inline by the bot on
 `/add` and `/wadd`, and once at orchestrator startup.
 
 ## Related
