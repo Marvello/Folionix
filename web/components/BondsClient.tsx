@@ -11,6 +11,8 @@ import MetricCard from "@/components/MetricCard";
 import EmptyState from "@/components/EmptyState";
 import Modal from "@/components/Modal";
 import SortTh from "@/components/SortTh";
+import YearFilter from "@/components/YearFilter";
+import { periodOptions, periodLabel, inPeriod } from "@/lib/period";
 import Pager from "@/components/Pager";
 import { Field, Form, FormActions, PrimaryButton, inputCls, SecondaryButton, useAsyncAction } from "@/components/Form";
 import { useSort, compareBy } from "@/lib/useSort";
@@ -77,15 +79,12 @@ export default function BondsClient({
   const { sort: bondSort, toggle: toggleBondSort } = useSort({ col: "total_principal", dir: "desc" }, ["series", "maturity"]);
   const [editing, setEditing] = useState<(FormVals & { id: number }) | null>(null);
   const [loggingPayment, setLoggingPayment] = useState<PaymentForm | null>(null);
-  const currentYear = String(new Date().getFullYear());
-  const [yearFilter, setYearFilter] = useState(currentYear);
-
-  // Current year + two previous, newest first
-  const payYears = [0, 1, 2].map((n) => String(Number(currentYear) - n));
+  const payYears = periodOptions();
+  const [yearFilter, setYearFilter] = useState(payYears[0]);
 
   // Received amounts below are scoped to the selected year; schedule modal
   // paid-status intentionally stays all-time (uses `payments` directly).
-  const visiblePayments = payments.filter((p) => p.paid_at.startsWith(yearFilter));
+  const visiblePayments = payments.filter((p) => inPeriod(p.paid_at, yearFilter));
 
   // Group payments by bond_holding_id
   const paysByHolding = new Map<number, BondCouponPayment[]>();
@@ -254,28 +253,11 @@ export default function BondsClient({
 
       {holdings.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="mr-1 text-tdim">Received in</span>
-            {payYears.map((y) => (
-              <button
-                key={y}
-                type="button"
-                aria-pressed={yearFilter === y}
-                onClick={() => setYearFilter(y)}
-                className={`rounded-md border px-2.5 py-1 ${
-                  yearFilter === y
-                    ? "border-accent bg-edge font-semibold text-tprimary"
-                    : "border-edge text-tmuted hover:text-tprimary"
-                }`}
-              >
-                {y}
-              </button>
-            ))}
-          </div>
+          <YearFilter label="Received in" options={payYears} value={yearFilter} onChange={setYearFilter} />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <MetricCard label="Total Principal" value={fmtIdrCompact(totalPrincipal)} fullValue={fmtIdr(totalPrincipal)} />
             <MetricCard
-              label={`Received (${yearFilter})`}
+              label={`Received (${periodLabel(yearFilter)})`}
               value={totalReceived > 0 ? fmtIdrCompact(totalReceived) : "IDR 0"}
               fullValue={totalReceived > 0 ? fmtIdr(totalReceived) : "IDR 0"}
             />

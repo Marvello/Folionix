@@ -1,5 +1,5 @@
 import { getPool } from "@/lib/db";
-import type { Position, Snapshot, Analysis, WatchRow, StockDividend, AccountCharge } from "@/lib/types";
+import type { Position, Snapshot, Analysis, WatchRow, StockDividend, AccountCharge, StockTransaction } from "@/lib/types";
 import PortfolioClient from "@/components/PortfolioClient";
 import WatchlistClient from "@/components/WatchlistClient";
 import AccountChargesClient from "@/components/AccountChargesClient";
@@ -16,7 +16,7 @@ export default async function StocksPage({
   if (ticker) return <TickerDetail ticker={ticker} backHref="/stocks" tab={tab} />;
 
   const pool = getPool();
-  const [posRes, snapRes, anaRes, watchRes, divRes, chgRes, peerRes, valRes] = await Promise.all([
+  const [posRes, snapRes, anaRes, watchRes, divRes, chgRes, peerRes, valRes, txnRes] = await Promise.all([
     pool.query("SELECT * FROM portfolio_positions WHERE active = true ORDER BY ticker"),
     pool.query("SELECT * FROM latest_snapshots"),
     pool.query("SELECT ticker, recommendation FROM latest_analyses"),
@@ -38,6 +38,12 @@ export default async function StocksPage({
       `SELECT ticker, computed_at, result FROM stock_valuation
         WHERE ticker IN (SELECT ticker FROM portfolio_positions WHERE active = true)`,
     ),
+    // Full ledger of active holdings (trigger order) for per-year realized P&L.
+    pool.query(
+      `SELECT ticker, side, lots, price, fee, txn_at FROM stock_transactions
+        WHERE ticker IN (SELECT ticker FROM portfolio_positions WHERE active = true)
+        ORDER BY txn_at ASC, id ASC`,
+    ),
   ]);
 
   const positions = posRes.rows as Position[];
@@ -53,6 +59,7 @@ export default async function StocksPage({
         recs={anaRes.rows as Pick<Analysis, "ticker" | "recommendation">[]}
         history={history}
         dividends={divRes.rows as StockDividend[]}
+        txns={txnRes.rows as StockTransaction[]}
         initialBuy={buy}
         peers={peerRes.rows as PeerRow[]}
         valuations={valRes.rows as Valuation[]}

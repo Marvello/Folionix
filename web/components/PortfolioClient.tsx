@@ -11,7 +11,9 @@ import {
 import { orThrow } from "@/lib/actionResult";
 import { calcPnl } from "@folionix/lib";
 import { fmtIdr, fmtIdrCompact, fmtNum, fmtSigned, fmtAgo, dirGlyph, newestFetchedAt, normalizeTicker, displayTicker, tone } from "@/lib/format";
-import type { Position, Snapshot, Analysis, StockDividend } from "@/lib/types";
+import type { Position, Snapshot, Analysis, StockDividend, StockTransaction } from "@/lib/types";
+import YearFilter from "@/components/YearFilter";
+import { ALL_TIME, periodOptions, periodLabel, inPeriod, realizedSells } from "@/lib/period";
 import MetricCard from "@/components/MetricCard";
 import RecommendationBadge from "@/components/RecommendationBadge";
 import EmptyState from "@/components/EmptyState";
@@ -49,8 +51,8 @@ const COLUMNS: { col: string | null; label: string; tip: string; align: string; 
   { col: null, label: "TREND", tip: "Recent price trend (sparkline)", align: "text-right" },
   { col: "invested", label: "INVESTED", tip: "Total cost basis (avg price × shares held)", align: "text-right" },
   { col: "mktValue", label: "MKT VALUE", tip: "Current market value (price × shares held)", align: "text-right" },
-  { col: "realized", label: "REALIZED", tip: "Realized profit/loss booked from sells", align: "text-right" },
-  { col: "income", label: "INCOME", tip: "Total dividend income received", align: "text-right", pr: "pr-6" },
+  { col: "realized", label: "REALIZED", tip: "Realized profit/loss booked from sells in the selected period", align: "text-right" },
+  { col: "income", label: "INCOME", tip: "Dividend income received in the selected period", align: "text-right", pr: "pr-6" },
   { col: "recommendation", label: "RECOMMENDATION", tip: "Latest AI recommendation", align: "text-left" },
 ];
 
@@ -60,6 +62,7 @@ export default function PortfolioClient({
   recs,
   history,
   dividends,
+  txns,
   initialBuy,
   peers,
   valuations,
@@ -69,6 +72,8 @@ export default function PortfolioClient({
   recs: Pick<Analysis, "ticker" | "recommendation">[];
   history: Record<string, number[]>;
   dividends: StockDividend[];
+  /** BUY/SELL ledger of active holdings, ordered txn_at, id. */
+  txns: StockTransaction[];
   /** Plain ticker from `/stocks?buy=XXXX` (TickerDetail's Buy): opens the buy dialog prefilled. */
   initialBuy?: string;
   /** stock_peers rows of active holdings (ticker = the holding), rank-ordered. */
@@ -90,13 +95,28 @@ export default function PortfolioClient({
   const [openPeers, setOpenPeers] = useState<string | null>(null);
   const togglePeers = (t: string) => setOpenPeers((cur) => (cur === t ? null : t));
 
+  // Realized + Income are scoped to the selected WIB year (or all time).
+  const periods = periodOptions();
+  const [period, setPeriod] = useState(periods[0]);
   const incomeByTicker = new Map<string, number>();
   for (const d of dividends) {
+    if (!inPeriod(d.paid_at, period)) continue;
     const t = d.ticker.toUpperCase();
     incomeByTicker.set(t, (incomeByTicker.get(t) ?? 0) + (d.amount || 0));
   }
-  const totalDividends = dividends.reduce((sum, d) => sum + (d.amount || 0), 0);
-  const totalRealized = positions.reduce((sum, p) => sum + (p.realized_pnl ?? 0), 0);
+  // All time reads the trigger-maintained cache; a year sums that year's sells.
+  const realizedByTicker = new Map<string, number>();
+  if (period === ALL_TIME) {
+    for (const p of positions) if (p.realized_pnl != null) realizedByTicker.set(p.ticker.toUpperCase(), p.realized_pnl);
+  } else {
+    for (const s of realizedSells(txns)) {
+      if (!inPeriod(s.at, period)) continue;
+      const t = s.ticker.toUpperCase();
+      realizedByTicker.set(t, (realizedByTicker.get(t) ?? 0) + s.pnl);
+    }
+  }
+  const totalDividends = [...incomeByTicker.values()].reduce((sum, v) => sum + v, 0);
+  const totalRealized = [...realizedByTicker.values()].reduce((sum, v) => sum + v, 0);
 
   let totalInvested = 0;
   let totalMktValue = 0;
@@ -140,7 +160,7 @@ export default function PortfolioClient({
       case "pnl": return cur && avg ? calcPnl(cur, avg, lots).pnlPct : null;
       case "invested": return avg && qty ? avg * qty : 0;
       case "mktValue": return cur && qty ? cur * qty : 0;
-      case "realized": return p.realized_pnl ?? null;
+      case "realized": return realizedByTicker.get(t) ?? null;
       case "income": return incomeByTicker.get(t) ?? 0;
       case "recommendation": return recBy.get(t) ?? "";
       default: return 0;
@@ -229,6 +249,9 @@ export default function PortfolioClient({
       )}
 
       {positions.length > 0 && (
+        <YearFilter label="Realized & income in" options={periods} value={period} onChange={setPeriod} />
+      )}
+      {positions.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <MetricCard label="Invested" value={totalInvested > 0 ? fmtIdrCompact(totalInvested) : "N/A"} fullValue={totalInvested > 0 ? fmtIdr(totalInvested) : "N/A"} />
           <MetricCard label="Market Value" value={hasMktValue ? fmtIdrCompact(totalMktValue) : "N/A"} fullValue={hasMktValue ? fmtIdr(totalMktValue) : "N/A"} />
@@ -242,13 +265,13 @@ export default function PortfolioClient({
           />
           <MetricCard label="Positions" value={String(positions.length)} />
           <MetricCard
-            label="Realized"
+            label={`Realized (${periodLabel(period)})`}
             value={fmtSigned(totalRealized, fmtIdrCompact)}
             fullValue={fmtSigned(totalRealized, fmtIdr)}
             color={tone(totalRealized)}
             glyph={dirGlyph(totalRealized)}
           />
-          <MetricCard label="Dividends" value={fmtIdrCompact(totalDividends)} fullValue={fmtIdr(totalDividends)} />
+          <MetricCard label={`Dividends (${periodLabel(period)})`} value={fmtIdrCompact(totalDividends)} fullValue={fmtIdr(totalDividends)} />
         </div>
       )}
 
@@ -292,7 +315,7 @@ export default function PortfolioClient({
               const invested = avg && qty ? avg * qty : 0;
               const mktValue = cur && qty ? cur * qty : 0;
               const pnl = cur && avg ? calcPnl(cur, avg, lots).pnlPct : null;
-              const realized = p.realized_pnl;
+              const realized = realizedByTicker.get(t) ?? null;
               const income = incomeByTicker.get(t) ?? 0;
               return (
                 <div key={t} className="rounded-lg border border-edge bg-component p-3">
@@ -379,7 +402,7 @@ export default function PortfolioClient({
                   const invested = avg && qty ? avg * qty : 0;
                   const mktValue = cur && qty ? cur * qty : 0;
                   const pnl = cur && avg ? calcPnl(cur, avg, lots).pnlPct : null;
-                  const realized = p.realized_pnl;
+                  const realized = realizedByTicker.get(t) ?? null;
                   const income = incomeByTicker.get(t) ?? 0;
                   const open = openPeers === t;
                   return (
