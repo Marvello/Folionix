@@ -9,11 +9,11 @@ import {
   insertStockTransaction, insertStockDividend, deactivatePosition,
 } from "@/app/actions";
 import { orThrow } from "@/lib/actionResult";
-import { calcPnl } from "@folionix/lib";
+import { calcPnl, stockRealizedSells } from "@folionix/lib";
 import { fmtIdr, fmtIdrCompact, fmtNum, fmtSigned, fmtAgo, dirGlyph, newestFetchedAt, normalizeTicker, displayTicker, tone } from "@/lib/format";
 import type { Position, Snapshot, Analysis, StockDividend, StockTransaction } from "@/lib/types";
 import YearFilter from "@/components/YearFilter";
-import { ALL_TIME, periodOptions, periodLabel, inPeriod, realizedSells } from "@/lib/period";
+import { ALL_TIME, periodOptions, periodLabel, inPeriod } from "@/lib/period";
 import MetricCard from "@/components/MetricCard";
 import RecommendationBadge from "@/components/RecommendationBadge";
 import EmptyState from "@/components/EmptyState";
@@ -109,7 +109,7 @@ export default function PortfolioClient({
   if (period === ALL_TIME) {
     for (const p of positions) if (p.realized_pnl != null) realizedByTicker.set(p.ticker.toUpperCase(), p.realized_pnl);
   } else {
-    for (const s of realizedSells(txns)) {
+    for (const s of stockRealizedSells(txns)) {
       if (!inPeriod(s.at, period)) continue;
       const t = s.ticker.toUpperCase();
       realizedByTicker.set(t, (realizedByTicker.get(t) ?? 0) + s.pnl);

@@ -4,7 +4,7 @@
 // income / return figures. Web imports it from @folionix/lib.
 
 import { calcPnl } from './format'
-import { foldWeightedAvg, type LedgerLot } from './ledger'
+import { foldWeightedAvg, stockRealizedSells, type LedgerLot, type StockTxn } from './ledger'
 
 // Minimal structural row shapes — supersets (full DB row types) are accepted.
 export interface AggPosition {
@@ -64,6 +64,13 @@ export interface AggregateInput {
   stockDividends: AmountRow[]
   fundDistributions: AmountRow[]
   accountCharges: AmountRow[]
+  /**
+   * Scope realized P&L to a period: only sells whose date passes `inPeriod`
+   * count. Stocks re-fold `stockTxns` (full history, ordered txn_at, id).
+   * Omitted = all time (positions' realized_pnl + every gold/fund sell).
+   * Income and charge rows are not filtered here — pass them pre-filtered.
+   */
+  realizedScope?: { inPeriod: (at: string) => boolean; stockTxns: StockTxn[] }
 }
 
 export interface ProductSummary {
@@ -119,7 +126,17 @@ export function aggregatePortfolio(input: AggregateInput): PortfolioAggregate {
     totalInvested += avg * lots * 100
     const cur = snapBy.get(p.ticker.toUpperCase())?.current_price ?? 0
     if (cur && avg) stockPnl += calcPnl(cur, avg, lots).totalPnl
-    stockRealized += p.realized_pnl ?? 0
+    if (!input.realizedScope) stockRealized += p.realized_pnl ?? 0
+  }
+  const scope = input.realizedScope
+  // Realized of one fold: all of it, or only the sells inside the scope.
+  const realizedOf = (f: { realizedPnl: number; sells: { at?: string; pnl: number }[] }) =>
+    scope ? f.sells.reduce((acc, s) => acc + (s.at && scope.inPeriod(s.at) ? s.pnl : 0), 0) : f.realizedPnl
+  if (scope) {
+    const held = new Set(input.positions.map((p) => p.ticker.toUpperCase()))
+    for (const s of stockRealizedSells(scope.stockTxns)) {
+      if (held.has(s.ticker.toUpperCase()) && scope.inPeriod(s.at)) stockRealized += s.pnl
+    }
   }
   const stockValue = totalInvested + stockPnl
 
@@ -150,7 +167,7 @@ export function aggregatePortfolio(input: AggregateInput): PortfolioAggregate {
       goldCost += f.totalBuyCost
       goldValue += f.netQty * sell
     }
-    goldRealized += f.realizedPnl
+    goldRealized += realizedOf(f)
   }
   const goldPnl = goldValue - goldCost
 
@@ -195,7 +212,7 @@ export function aggregatePortfolio(input: AggregateInput): PortfolioAggregate {
       fundCost += f.totalBuyCost * fx
       fundValue += f.netQty * nav * fx
     }
-    fundRealized += f.realizedPnl * fx
+    fundRealized += realizedOf(f) * fx
   }
   const fundPnl = fundValue - fundCost
 

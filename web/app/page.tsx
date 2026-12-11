@@ -7,8 +7,17 @@ import { buildCalendarEvents } from "@/lib/calendarEvents";
 import MetricCard from "@/components/MetricCard";
 import ActivityCalendar from "@/components/ActivityCalendar";
 import Delta from "@/components/Delta";
+import YearFilter from "@/components/YearFilter";
+import { ALL_TIME, periodOptions, periodLabel, inPeriod } from "@/lib/period";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string }>;
+}) {
+  const periods = periodOptions();
+  const requested = (await searchParams).period;
+  const period = requested && periods.includes(requested) ? requested : periods[0];
   const pool = getPool();
   const [posRes, snapRes, newsRes, goldPurRes, goldPriceRes, bondRes, bondCalRes, schedRes, bondPayRes, fundPurRes, fundNavRes, fxRes, stockDivRes, fundDistRes, chgRes, txnRes, divSchedRes] = await Promise.all([
     pool.query("SELECT avg_price, lots, ticker, realized_pnl FROM portfolio_positions WHERE active = true"),
@@ -24,9 +33,9 @@ export default async function DashboardPage() {
     pool.query("SELECT fund_code, nav FROM latest_fund_navs"),
     pool.query("SELECT base_currency, quote_currency, rate FROM latest_forex_rates WHERE quote_currency = 'IDR'"),
     pool.query("SELECT ticker, amount, per_share, paid_at, notes FROM stock_dividends"),
-    pool.query("SELECT amount FROM fund_distributions"),
-    pool.query("SELECT amount FROM account_charges"),
-    pool.query("SELECT ticker, side, lots, price, txn_at, notes FROM stock_transactions"),
+    pool.query("SELECT amount, paid_at FROM fund_distributions"),
+    pool.query("SELECT amount, charged_at FROM account_charges"),
+    pool.query("SELECT ticker, side, lots, price, fee, txn_at, notes FROM stock_transactions ORDER BY txn_at ASC, id ASC"),
     pool.query("SELECT * FROM dividend_schedule"),
   ]);
 
@@ -45,7 +54,7 @@ export default async function DashboardPage() {
     (fxRes.rows as { base_currency: string; rate: number }[]).map((r) => [r.base_currency, r.rate])
   );
   const stockDividends = stockDivRes.rows as StockDividend[];
-  const fundDistributions = fundDistRes.rows as { amount: number }[];
+  const fundDistributions = fundDistRes.rows as { amount: number; paid_at: string }[];
   const stockTxns = txnRes.rows as StockTransaction[];
   const dividendSchedule = divSchedRes.rows as DividendSchedule[];
 
@@ -68,6 +77,11 @@ export default async function DashboardPage() {
     null,
   );
 
+  // Flows (income, fees, realized) follow the period; value and unrealized
+  // P&L are always as of now.
+  const scoped = period !== ALL_TIME;
+  const inSel = (at: string) => inPeriod(at, period);
+  const charges = chgRes.rows as { amount: number; charged_at: string }[];
   const {
     netWorth, combinedPnl, totalIncome, totalRealized, totalCapital,
     totalCharges, totalReturn, products, totalProductCost,
@@ -77,14 +91,16 @@ export default async function DashboardPage() {
     goldPurchases,
     goldPrices,
     bonds,
-    bondPayments,
+    bondPayments: bondPayments.filter((p) => inSel(p.paid_at)),
     fundPurchases,
     fundNavs,
     fxToIdr,
-    stockDividends,
-    fundDistributions,
-    accountCharges: chgRes.rows as { amount: number }[],
+    stockDividends: stockDividends.filter((d) => inSel(d.paid_at)),
+    fundDistributions: fundDistributions.filter((d) => inSel(d.paid_at)),
+    accountCharges: charges.filter((c) => inSel(c.charged_at)),
+    realizedScope: scoped ? { inPeriod: inSel, stockTxns } : undefined,
   });
+  const pl = periodLabel(period);
 
   // Non-semantic allocation tokens (globals.css --color-product-*): never the
   // gain/loss/signal/brand hues, so a bar segment never reads as a market state.
@@ -98,6 +114,7 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       <h1 className="sr-only">Dashboard</h1>
+      <YearFilter label="Income, fees & realized in" options={periods} value={period} hrefFor={(y) => `/?period=${y}`} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 sm:gap-4">
         <MetricCard
           label="Net Worth"
@@ -111,10 +128,10 @@ export default async function DashboardPage() {
           fullValue={fmtSigned(totalCapital, fmtIdr)}
           color={tone(totalCapital)}
           glyph={dirGlyph(totalCapital)}
-          sub={`Unreal. ${fmtSigned(combinedPnl, fmtIdrCompact)} · Real. ${fmtSigned(totalRealized, fmtIdrCompact)}`}
+          sub={`Unreal. (now) ${fmtSigned(combinedPnl, fmtIdrCompact)} · Real. ${scoped ? `${pl} ` : ""}${fmtSigned(totalRealized, fmtIdrCompact)}`}
         />
         <MetricCard
-          label="Income"
+          label={`Income (${pl})`}
           value={fmtIdrCompact(totalIncome)}
           fullValue={fmtIdr(totalIncome)}
           color={totalIncome > 0 ? "up" : undefined}
@@ -122,7 +139,7 @@ export default async function DashboardPage() {
           sub="Dividends + distributions + coupons"
         />
         <MetricCard
-          label="Fees"
+          label={`Fees (${pl})`}
           value={fmtSigned(-totalCharges, fmtIdrCompact)}
           fullValue={fmtSigned(-totalCharges, fmtIdr)}
           color={totalCharges > 0 ? "down" : undefined}
@@ -135,7 +152,7 @@ export default async function DashboardPage() {
           fullValue={fmtSigned(totalReturn, fmtIdr)}
           color={tone(totalReturn)}
           glyph={dirGlyph(totalReturn)}
-          sub="Capital + Income − Fees"
+          sub={scoped ? `Unrealized now + ${pl} realized, income − fees` : "Capital + Income − Fees"}
         />
       </div>
 
@@ -181,7 +198,7 @@ export default async function DashboardPage() {
                 <tr className="text-xs font-semibold text-tdim">
                   <th className="pb-2 pr-4 text-left">PRODUCT</th>
                   <th className="pb-2 pr-6 text-right">CURRENT VALUE</th>
-                  <th className="pb-2 pr-6 text-right">INCOME</th>
+                  <th className="pb-2 pr-6 text-right">INCOME ({pl.toUpperCase()})</th>
                   <th className="pb-2 text-right">P&amp;L</th>
                 </tr>
               </thead>

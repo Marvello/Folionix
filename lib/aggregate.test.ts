@@ -127,4 +127,29 @@ describe('aggregatePortfolio', () => {
     expect(agg.totalCapital).toBe(110_000)
     expect(agg.totalReturn).toBe(110_000 + 50_000 - 5_000)
   })
+
+  it('scopes realized to a period: stock sells re-folded, gold sells by date', () => {
+    const agg = aggregatePortfolio({
+      ...emptyInput(),
+      positions: [{ ticker: 'BBCA', avg_price: 1000, lots: 1, realized_pnl: 30_000 }],
+      goldPurchases: [
+        { venue: 'v', grams: 2, buy_price_per_gram: 1_000_000, purchased_at: '2024-01-01', side: 'BUY' },
+        { venue: 'v', grams: 1, buy_price_per_gram: 1_100_000, purchased_at: '2024-06-01', side: 'SELL' }, // +100k in 2024
+        { venue: 'v', grams: 1, buy_price_per_gram: 1_200_000, purchased_at: '2025-06-01', side: 'SELL' }, // +200k in 2025
+      ],
+      realizedScope: {
+        inPeriod: (at) => at.startsWith('2025'),
+        stockTxns: [
+          { ticker: 'BBCA', side: 'BUY', lots: 3, price: 1000, fee: 0, txn_at: '2024-01-01' },
+          { ticker: 'BBCA', side: 'SELL', lots: 1, price: 1100, fee: 0, txn_at: '2024-02-01' }, // +10k in 2024
+          { ticker: 'BBCA', side: 'SELL', lots: 1, price: 1200, fee: 0, txn_at: '2025-02-01' }, // +20k in 2025
+          { ticker: 'GONE', side: 'BUY', lots: 1, price: 100, fee: 0, txn_at: '2025-01-01' },
+          { ticker: 'GONE', side: 'SELL', lots: 1, price: 900, fee: 0, txn_at: '2025-03-01' }, // not held: ignored
+        ],
+      },
+    })
+    expect(agg.stockRealized).toBe(20_000)
+    expect(agg.goldRealized).toBe(200_000)
+    expect(agg.totalRealized).toBe(220_000)
+  })
 })
