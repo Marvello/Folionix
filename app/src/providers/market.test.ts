@@ -215,6 +215,20 @@ describe('fetchDividendAmount', () => {
     const { fetchDividendAmount } = await import('./market.js')
     expect(await fetchDividendAmount('BBCA')).toBeCloseTo(12.29)
   })
+
+  it('converts a USD reporter rate to IDR (AADI)', async () => {
+    quoteMock.mockResolvedValueOnce({ trailingAnnualDividendRate: 0.03, currency: 'IDR', financialCurrency: 'USD' })
+    getForexRatesToIdrMock.mockResolvedValueOnce(new Map([['USD', 18000]]))
+    vi.resetModules() // drop the module-level fx cache filled by earlier tests
+    const { fetchDividendAmount } = await import('./market.js')
+    expect(await fetchDividendAmount('AADI')).toBeCloseTo(540)
+  })
+
+  it('returns null when a foreign rate cannot be converted', async () => {
+    quoteMock.mockResolvedValueOnce({ trailingAnnualDividendRate: 0.03, currency: 'IDR', financialCurrency: 'XYZ' })
+    const { fetchDividendAmount } = await import('./market.js')
+    expect(await fetchDividendAmount('AADI')).toBeNull()
+  })
 })
 
 describe('mapKeyStats', () => {

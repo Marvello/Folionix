@@ -267,7 +267,14 @@ export async function fetchDividendAmount(ticker: string): Promise<number | null
   const jkTicker = normalizeTicker(ticker)
   const quote = await withRetry(() => yf.quote(jkTicker), 2, 500)
   const rate = quote.trailingAnnualDividendRate
-  return typeof rate === 'number' && rate > 0 ? rate : null
+  if (typeof rate !== 'number' || rate <= 0) return null
+  // The rate is in the issuer's financial currency (AADI: 0.03 USD), not the
+  // IDR quote currency — convert, or return null rather than a 18,000× wrong amount.
+  const { currency, financialCurrency } = quote
+  if (!financialCurrency || !currency || financialCurrency === currency) return rate
+  if (currency !== 'IDR') return null
+  const fx = (await fxRatesToIdr()).get(financialCurrency)
+  return fx ? rate * fx : null
 }
 
 // ── FUNDAMENTALS ──
