@@ -309,6 +309,7 @@ export default function GoldClient({
                   <div><span className="text-tdim">{side === "SELL" ? "Sell/g " : "Buy/g "}</span><span className="num text-tprimary">{fmtIdr(p.buy_price_per_gram, 2)}</span></div>
                   <div><span className="text-tdim">{side === "SELL" ? "Proceeds " : "Cost "}</span><span className="num text-tprimary">{fmtIdr(rowAmount)}</span></div>
                   <div><span className="text-tdim">Value </span><span className="num text-tprimary">{value != null ? fmtIdr(value) : "—"}</span></div>
+                  <div className="col-span-2"><span className="text-tdim">{side === "SELL" ? "Sold " : "Bought "}</span><span className="num text-tprimary">{fmtWib(p.purchased_at)}</span></div>
                   {side === "BUY" && (
                     <div className="col-span-2">
                       <span className="text-tdim">P&amp;L </span>

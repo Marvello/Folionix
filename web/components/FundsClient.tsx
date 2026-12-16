@@ -566,6 +566,7 @@ export default function FundsClient({
                   <div><span className="text-tdim">{side === "SELL" ? "Sell NAV " : "Buy NAV "}</span><span className="num text-tprimary">{fmtCurrency(p.buy_nav_per_unit, currency, 2)}</span></div>
                   <div><span className="text-tdim">{side === "SELL" ? "Proceeds " : "Cost "}</span><span className="num text-tprimary">{fmtCurrency(rowAmount, currency)}</span></div>
                   <div><span className="text-tdim">Value </span><span className="num text-tprimary">{value != null ? fmtCurrency(value, currency) : "—"}</span></div>
+                  <div className="col-span-2"><span className="text-tdim">{side === "SELL" ? "Sold " : "Bought "}</span><span className="num text-tprimary">{fmtWib(p.purchased_at)}</span></div>
                   {side === "BUY" && (
                     <div className="col-span-2">
                       <span className="text-tdim">P&amp;L </span>
