@@ -13,7 +13,10 @@ steps:
   test:
     image: node:24-alpine
     environment:
+      npm_config_store_dir: /pnpm-store/store
       NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - woodpecker-pnpm-store:/pnpm-store   # pnpm package store, shared by every repo (Trusted → Volumes)
     commands:
       - corepack enable
       - pnpm install --frozen-lockfile
