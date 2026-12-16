@@ -33,5 +33,3 @@ skills-lock.json
 db/imports/
 coverage/
 
-# generated knowledge-graph artifact (regenerate with `graphify update .`)
-graphify-out/
