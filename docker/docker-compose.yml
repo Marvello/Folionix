@@ -40,7 +40,7 @@ services:
 
   # ── Telegram bot ──
   folionix-bot:
-    image: marvellooni/folionix-app:${FOLIONIX_TAG:-latest}
+    image: ghcr.io/marvello/folionix-app:${FOLIONIX_TAG:-latest}
     container_name: folionix-bot
     restart: unless-stopped
     logging: *logging
@@ -61,7 +61,7 @@ services:
 
   # ── LangGraph orchestrator ──
   folionix-graph:
-    image: marvellooni/folionix-app:${FOLIONIX_TAG:-latest}
+    image: ghcr.io/marvello/folionix-app:${FOLIONIX_TAG:-latest}
     container_name: folionix-graph
     restart: unless-stopped
     logging: *logging
@@ -89,7 +89,7 @@ services:
 
   # ── Multi-agent analysis worker (drains analysis_jobs) ──
   folionix-worker:
-    image: marvellooni/folionix-app:${FOLIONIX_TAG:-latest}
+    image: ghcr.io/marvello/folionix-app:${FOLIONIX_TAG:-latest}
     container_name: folionix-worker
     restart: unless-stopped
     logging: *logging
@@ -116,7 +116,7 @@ services:
 
   # ── Next.js web UI ──
   folionix-web:
-    image: marvellooni/folionix-web:${FOLIONIX_TAG:-latest}
+    image: ghcr.io/marvello/folionix-web:${FOLIONIX_TAG:-latest}
     container_name: folionix-web
     restart: unless-stopped
     logging: *logging

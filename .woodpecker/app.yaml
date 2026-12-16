@@ -1,7 +1,7 @@
 # Woodpecker CI (tower, http://ci.turing.lan) — replaced the app chain of .github/workflows/build.yml (2026-12-16).
 # tsc + migrations against a throwaway Postgres 18 + vitest; pushes to main then publish
-# marvellooni/folionix-app (:latest + :<sha8>, amd64+arm64). Prod pulls :latest.
-# Needs: repo Trusted → Volumes (host docker socket), secret dockerhub_token (push/manual).
+# ghcr.io/marvello/folionix-app (:latest + :<sha8>, amd64+arm64). Prod pulls :latest.
+# Needs: repo Trusted → Volumes (host docker socket), secret ghcr_token (global).
 # Woodpecker substitutes ${VAR} itself; $$ is a literal $ for the shell.
 when:
   - event: [push, manual]
@@ -43,12 +43,12 @@ steps:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      DOCKERHUB_TOKEN: { from_secret: dockerhub_token }
+      GHCR_TOKEN: { from_secret: ghcr_token }
     commands:
-      - echo "$$DOCKERHUB_TOKEN" | docker login -u marvellooni --password-stdin
+      - echo "$$GHCR_TOKEN" | docker login ghcr.io -u Marvello --password-stdin
       - docker run --privileged --rm tonistiigi/binfmt --install arm64 >/dev/null
       - docker buildx inspect woodpecker >/dev/null 2>&1 || docker buildx create --name woodpecker --driver docker-container
       - docker buildx build --builder woodpecker --platform linux/amd64,linux/arm64
-          -f docker/Dockerfile.app --build-arg GIT_COMMIT=${CI_COMMIT_SHA}
-          -t marvellooni/folionix-app:latest -t marvellooni/folionix-app:${CI_COMMIT_SHA:0:8}
+          -f docker/Dockerfile.app --build-arg GIT_COMMIT=${CI_COMMIT_SHA} --label org.opencontainers.image.source=${CI_REPO_URL}
+          -t ghcr.io/marvello/folionix-app:latest -t ghcr.io/marvello/folionix-app:${CI_COMMIT_SHA:0:8}
           --push .

@@ -148,7 +148,7 @@ docker/                     # Dockerfile.app, Dockerfile.web, docker-compose.yml
 | `folionix-worker` | Multi-agent analysis worker (drains `analysis_jobs`) | — |
 | `folionix-web` | Next.js + Tailwind dashboard | 3000 |
 
-`folionix-bot`/`folionix-graph`/`folionix-worker` use `marvellooni/folionix-app:latest`; `folionix-web` uses `marvellooni/folionix-web:latest`.
+`folionix-bot`/`folionix-graph`/`folionix-worker` use `ghcr.io/marvello/folionix-app:latest`; `folionix-web` uses `ghcr.io/marvello/folionix-web:latest`.
 `NEXT_PUBLIC_*` env vars are read at runtime (injected via `window.__ENV`) — the image is environment-agnostic.
 Postgres runs as the `folionix-db` compose service with a `pgdata` volume. Containers run as non-root.
 
