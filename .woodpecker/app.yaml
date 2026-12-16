@@ -1,0 +1,54 @@
+# Woodpecker CI (tower, http://ci.turing.lan) — replaced the app chain of .github/workflows/build.yml (2026-12-16).
+# tsc + migrations against a throwaway Postgres 18 + vitest; pushes to main then publish
+# marvellooni/folionix-app (:latest + :<sha8>, amd64+arm64). Prod pulls :latest.
+# Needs: repo Trusted → Volumes (host docker socket), secret dockerhub_token (push/manual).
+# Woodpecker substitutes ${VAR} itself; $$ is a literal $ for the shell.
+when:
+  - event: [push, manual]
+    branch: main
+    path: &paths { include: ["app/**", "lib/**", "db/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "docker/Dockerfile.app", ".woodpecker/app.yaml"] }
+  - event: pull_request
+    path: *paths
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: folionix
+      POSTGRES_PASSWORD: ci
+      POSTGRES_DB: folionix
+
+steps:
+  test:
+    image: node:24-alpine
+    environment:
+      TEST_DATABASE_URL: postgresql://folionix:ci@postgres:5432/folionix
+    commands:
+      - apk add -q postgresql-client
+      - corepack enable   # pnpm version from package.json "packageManager"
+      - pnpm install --frozen-lockfile
+      - cd app && pnpm exec tsc --noEmit && cd ..
+      - for i in $(seq 30); do pg_isready -q -d "$$TEST_DATABASE_URL" && break; sleep 2; done
+      # Proves schema.sql + every migration apply cleanly (no drift), then the live-DB tests.
+      - psql "$$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f db/schema.sql
+      - DATABASE_URL="$$TEST_DATABASE_URL" pnpm -C app run migrate
+      - DATABASE_URL="$$TEST_DATABASE_URL" pnpm -C app run migrate --check
+      - cd app && pnpm exec vitest run
+
+  image:
+    image: docker:cli
+    depends_on: [test]
+    when:
+      - event: [push, manual]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      DOCKERHUB_TOKEN: { from_secret: dockerhub_token }
+    commands:
+      - echo "$$DOCKERHUB_TOKEN" | docker login -u marvellooni --password-stdin
+      - docker run --privileged --rm tonistiigi/binfmt --install arm64 >/dev/null
+      - docker buildx inspect woodpecker >/dev/null 2>&1 || docker buildx create --name woodpecker --driver docker-container
+      - docker buildx build --builder woodpecker --platform linux/amd64,linux/arm64
+          -f docker/Dockerfile.app --build-arg GIT_COMMIT=${CI_COMMIT_SHA}
+          -t marvellooni/folionix-app:latest -t marvellooni/folionix-app:${CI_COMMIT_SHA:0:8}
+          --push .

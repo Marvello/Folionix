@@ -1,0 +1,41 @@
+# Woodpecker CI (tower, http://ci.turing.lan) — replaced the web chain of .github/workflows/build.yml (2026-12-16).
+# tsc + vitest + next build; pushes to main then publish marvellooni/folionix-web
+# (:latest + :<sha8>, amd64+arm64). Prod pulls :latest. NEXT_PUBLIC_* are read at runtime.
+# Needs: repo Trusted → Volumes (host docker socket), secret dockerhub_token (push/manual).
+when:
+  - event: [push, manual]
+    branch: main
+    path: &paths { include: ["web/**", "lib/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "docker/Dockerfile.web", ".woodpecker/web.yaml"] }
+  - event: pull_request
+    path: *paths
+
+steps:
+  test:
+    image: node:24-alpine
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+    commands:
+      - corepack enable
+      - pnpm install --frozen-lockfile
+      - cd web
+      - pnpm exec tsc --noEmit
+      - pnpm test
+      - pnpm run build
+
+  image:
+    image: docker:cli
+    depends_on: [test]
+    when:
+      - event: [push, manual]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      DOCKERHUB_TOKEN: { from_secret: dockerhub_token }
+    commands:
+      - echo "$$DOCKERHUB_TOKEN" | docker login -u marvellooni --password-stdin
+      - docker run --privileged --rm tonistiigi/binfmt --install arm64 >/dev/null
+      - docker buildx inspect woodpecker >/dev/null 2>&1 || docker buildx create --name woodpecker --driver docker-container
+      - docker buildx build --builder woodpecker --platform linux/amd64,linux/arm64
+          -f docker/Dockerfile.web --build-arg GIT_COMMIT=${CI_COMMIT_SHA} --build-arg BUILD_DATE=$$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          -t marvellooni/folionix-web:latest -t marvellooni/folionix-web:${CI_COMMIT_SHA:0:8}
+          --push .
