@@ -2,6 +2,8 @@
 # tsc + migrations against a throwaway Postgres 18 + vitest; pushes to main then publish
 # ghcr.io/marvello/folionix-app (:latest + :<sha8>, amd64+arm64). Prod pulls :latest.
 # Needs: repo Trusted → Volumes (host docker socket), secret ghcr_token (global).
+# Images are digest-pinned; Dependabot doesn't read .woodpecker/, so bump by hand —
+# keep node in step with docker/Dockerfile.app (Dependabot bumps that one).
 # Woodpecker substitutes ${VAR} itself; $$ is a literal $ for the shell.
 when:
   - event: [push, manual]
@@ -12,7 +14,7 @@ when:
 
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_USER: folionix
       POSTGRES_PASSWORD: ci
@@ -20,7 +22,7 @@ services:
 
 steps:
   test:
-    image: node:24-alpine
+    image: node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
     environment:
       npm_config_store_dir: /pnpm-store/store
       TEST_DATABASE_URL: postgresql://folionix:ci@postgres:5432/folionix
@@ -39,7 +41,7 @@ steps:
       - cd app && pnpm exec vitest run
 
   image:
-    image: docker:cli
+    image: docker:cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
     depends_on: [test]
     when:
       - event: [push, manual]

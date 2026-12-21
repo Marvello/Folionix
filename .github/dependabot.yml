@@ -11,3 +11,10 @@ updates:
         update-types: ["version-update:semver-major"]
     groups:
       base-images: { patterns: ["*"] }
+  - package-ecosystem: docker-compose
+    directory: /docker
+    schedule: { interval: weekly, time: "09:00", timezone: Asia/Jakarta }
+    ignore:
+      # Postgres majors need dump/restore (a 17 volume can't be reused); upgrade deliberately.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
