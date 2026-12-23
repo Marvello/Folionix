@@ -10,6 +10,11 @@ codebase and which concept(s) were updated to match.
 
 ## 2026-12-23 — MCP name/sector, peer-refresh retry
 
+- **Migration 054**: `llm_analyses.model`, `persona_analyses.model`,
+  `weekly_reviews.model` → `text` (view `latest_analyses` dropped/recreated).
+  The tower Magnitude model id is 82 chars; every analysis insert failed with
+  `value too long for type character varying(50)`.
+
 - **MCP `list_stock_positions` / `list_watchlist`** read `name` and `sector`
   from `stock_classification` (refreshed weekly from IDX by the peer job).
   `stock_snapshots.name`/`sector` stopped being written after 2026-06-30, and
