@@ -378,6 +378,11 @@ export async function claimScheduledRun(job: string, runKey: string): Promise<bo
   return rowCount === 1
 }
 
+/** Undo a claim so the job runs again on a later cycle (used when the job itself failed). */
+export async function releaseScheduledRun(job: string, runKey: string): Promise<void> {
+  await q(`DELETE FROM scheduled_runs WHERE job = $1 AND run_key = $2`, [job, runKey])
+}
+
 export async function markAnalysisSent(id: number): Promise<void> {
   await q(`UPDATE llm_analyses SET sent_telegram = true WHERE id = $1`, [id])
 }

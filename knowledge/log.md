@@ -8,6 +8,18 @@ description: Dated record of OKF concept drift fixes and sync passes.
 Append-only. Newest entries first. Each entry records what drifted in the
 codebase and which concept(s) were updated to match.
 
+## 2026-12-23 — MCP name/sector, peer-refresh retry
+
+- **MCP `list_stock_positions` / `list_watchlist`** read `name` and `sector`
+  from `stock_classification` (refreshed weekly from IDX by the peer job).
+  `stock_snapshots.name`/`sector` stopped being written after 2026-06-30, and
+  every `watchlist.sector` is `''`, so both came back empty before.
+- **MCP `get_overview`** returns `stockCost` instead of `totalInvested` (it was
+  always stock cost only; the dashboard keeps the old field).
+- **Weekly peer refresh** releases its `scheduled_runs` claim on failure. The
+  2026-12-14 and 2026-12-21 runs failed once and never retried, so
+  `stock_classification` was last written 2026-12-07.
+
 ## 2026-10-19 — Runtime-editable settings
 
 - **New table [app_settings](tables/app-settings.md)** (migration 051): 20

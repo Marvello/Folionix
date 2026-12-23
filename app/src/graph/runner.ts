@@ -3,7 +3,7 @@ import 'dotenv/config'
 import { runCycle } from './orchestrator'
 import { detectSession, isMarketActive } from './session'
 import { runPortfolioPipeline } from '../services/portfolio'
-import { claimPendingRefresh, claimScheduledRun, hasPendingRefresh, pruneHistory } from '../db/db'
+import { claimPendingRefresh, claimScheduledRun, hasPendingRefresh, pruneHistory, releaseScheduledRun } from '../db/db'
 import { syncBondCouponSchedules, sendCouponReminders, checkNewBondRegistrations } from '../services/bonds'
 import { syncDividendSchedules, sendDividendReminders } from '../services/dividends'
 import { refreshForexRates } from '../services/forex'
@@ -268,6 +268,9 @@ async function main(): Promise<void> {
         console.log('[runner] peer refresh:', await refreshPeers())
       } catch (err) {
         console.error('[runner] peer refresh error:', err)
+        // Weekly job: a one-off IDX failure would otherwise leave name/sector/peers stale for a week.
+        latched.delete('peer-refresh')
+        await releaseScheduledRun('peer-refresh', weekKey).catch((e: unknown) => console.error('[runner] release peer-refresh failed:', e))
       }
     }
 
