@@ -43,7 +43,7 @@ steps:
           -t ghcr.io/marvello/folionix-web:latest -t ghcr.io/marvello/folionix-web:${CI_COMMIT_SHA:0:8}
           --push .
 
-  # Telegram alert on finish, pass or fail. Secrets are global, limited to image curlimages/curl.
+  # Telegram alert on finish, pass or fail (global secrets telegram_token, telegram_chat_id, telegram_thread_id).
   # $$ defers shell vars to runtime: CI_PIPELINE_STATUS is only known then, and the commit message stays data.
   notify:
     image: curlimages/curl
