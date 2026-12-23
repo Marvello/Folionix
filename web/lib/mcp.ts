@@ -105,7 +105,7 @@ export function buildMcpServer(pool: pg.Pool): McpServer {
     (await pool.query(sql, params)).rows as T[];
 
   server.registerTool("get_overview", {
-    description: "Portfolio-wide totals in IDR: net worth, capital, unrealized and realized P&L, income (dividends, fund distributions, bond coupons), fees, total return, and value/cost/P&L per asset class (Stocks, Gold, Bonds, Funds). Net worth and unrealized P&L are always as of now; income, fees and realized follow `period`.",
+    description: "Portfolio-wide totals in IDR: net worth, capital, unrealized and realized P&L, income (dividends, fund distributions, bond coupons), fees, total return, and value/cost/P&L per asset class (Stocks, Gold, Bonds, Funds). Net worth and unrealized P&L are always as of now; income, fees and realized follow `period`. stockCost is the stock cost basis only; totalProductCost is the cost across all classes.",
     inputSchema: { period: z.string().regex(/^(all|\d{4})$/).default(ALL_TIME).describe('"all" (default) or a WIB calendar year like "2026"') },
   }, run(async ({ period }: { period: string }) => {
     const [positions, snapshots, goldPurchases, goldPrices, bonds, bondPayments, fundPurchases, fundNavs, fx, stockDividends, fundDistributions, charges, stockTxns] = await Promise.all([
@@ -133,7 +133,9 @@ export function buildMcpServer(pool: pg.Pool): McpServer {
       accountCharges: charges.filter((c) => inSel(c.charged_at)),
       realizedScope: period === ALL_TIME ? undefined : { inPeriod: inSel, stockTxns },
     } as unknown as AggregateInput);
-    return ok({ period, currency: "IDR", ...agg });
+    // totalInvested is stock cost only (dashboard naming); rename so clients don't read it as portfolio cost
+    const { totalInvested, ...rest } = agg;
+    return ok({ period, currency: "IDR", stockCost: totalInvested, ...rest });
   }));
 
   server.registerTool("list_stock_positions", {
@@ -144,9 +146,10 @@ export function buildMcpServer(pool: pg.Pool): McpServer {
             p.lots * 100 * s.current_price AS market_value,
             (s.current_price - p.avg_price) * p.lots * 100 AS unrealized_pnl,
             CASE WHEN p.avg_price > 0 THEN (s.current_price / p.avg_price - 1) * 100 END AS unrealized_pnl_pct,
-            p.realized_pnl, a.recommendation, a.analysed_at AS recommendation_at, s.name, s.sector
+            p.realized_pnl, a.recommendation, a.analysed_at AS recommendation_at, c.name, c.sector
        FROM portfolio_positions p
        LEFT JOIN latest_snapshots s ON s.ticker = p.ticker
+       LEFT JOIN stock_classification c ON c.ticker = p.ticker
        LEFT JOIN latest_analyses a ON a.ticker = p.ticker
       WHERE p.active = true
       ORDER BY market_value DESC NULLS LAST`))));
@@ -193,10 +196,11 @@ export function buildMcpServer(pool: pg.Pool): McpServer {
     description: "Watchlist tickers (kind: user, ai_suggested, or peer of a holding) with notes/rationale, latest price and latest AI recommendation.",
     inputSchema: {},
   }, run(async () => ok(await rows(
-    `SELECT w.ticker, w.kind, w.notes, w.sector, w.rationale, w.added_at, s.current_price, s.day_change_pct,
+    `SELECT w.ticker, c.name, w.kind, w.notes, COALESCE(NULLIF(w.sector, ''), c.sector) AS sector, w.rationale, w.added_at, s.current_price, s.day_change_pct,
             a.recommendation, a.analysed_at AS recommendation_at
        FROM watchlist w
        LEFT JOIN latest_snapshots s ON s.ticker = w.ticker
+       LEFT JOIN stock_classification c ON c.ticker = w.ticker
        LEFT JOIN latest_analyses a ON a.ticker = w.ticker
       ORDER BY w.kind, w.ticker`))));
 

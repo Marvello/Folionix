@@ -66,7 +66,9 @@ describe.skipIf(!url)("MCP tools (live Postgres)", () => {
   beforeAll(async () => {
     process.env["MCP_API_TOKEN"] = TOKEN;
     await c.connect();
-    await c.query("truncate stock_transactions, stock_snapshots, llm_analyses, watchlist, weekly_reviews, stock_dividends restart identity cascade");
+    await c.query("truncate stock_transactions, stock_snapshots, llm_analyses, watchlist, weekly_reviews, stock_dividends, stock_classification restart identity cascade");
+    await c.query("insert into stock_classification (ticker, name, sector) values ('BBCA.JK', 'PT Bank Central Asia Tbk.', 'Keuangan')");
+    await c.query("insert into watchlist (ticker, kind, sector) values ('BBCA.JK', 'user', '')");
     await c.query("insert into stock_transactions (ticker, side, lots, price, fee, txn_at) values ('BBCA.JK', 'BUY', 10, 9000, 0, '2026-03-01T03:00:00Z')");
     await c.query("insert into stock_snapshots (ticker, fetched_at, current_price) values ('BBCA.JK', now(), 9500)");
     await c.query("insert into stock_dividends (ticker, amount, per_share, paid_at) values ('BBCA.JK', 50000, 50, '2026-04-10T03:00:00Z')");
@@ -90,7 +92,11 @@ describe.skipIf(!url)("MCP tools (live Postgres)", () => {
   it("returns the seeded portfolio", async () => {
     const [pos] = (await call("list_stock_positions")).data;
     expect(pos).toMatchObject({ ticker: "BBCA.JK", lots: 10, market_value: 9_500_000, unrealized_pnl: 500_000 });
-    expect((await call("get_overview")).data.netWorth).toBe(9_500_000);
+    expect(pos).toMatchObject({ name: "PT Bank Central Asia Tbk.", sector: "Keuangan" });
+    const overview = (await call("get_overview")).data;
+    expect(overview).toMatchObject({ netWorth: 9_500_000, stockCost: 9_000_000 });
+    expect(overview).not.toHaveProperty("totalInvested");
+    expect((await call("list_watchlist")).data[0]).toMatchObject({ name: "PT Bank Central Asia Tbk.", sector: "Keuangan" });
     expect((await call("list_income", { from: "2026-04-01", to: "2026-04-30" })).data.dividends).toHaveLength(1);
     expect((await call("get_weekly_review")).data.recent_weeks).toEqual(["2026-12-19"]);
   });
