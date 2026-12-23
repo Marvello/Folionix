@@ -13,12 +13,15 @@ status: stable
 # recommendation accuracy
 
 Postgres RPC `recommendation_accuracy(days_after int default 3, hold_band_pct
-float default 1.5)` over the last 100 scored recommendations, **deduped to one
-per ticker per WIB day** (the day's last non-empty rec; migration
-`025_accuracy_daily_dedupe` — cycle-level scoring overweighted the
-most-analyzed tickers). For each it finds `price_at_rec` (latest snapshot
-at/before the analysis) and `price_after` (earliest snapshot ≥ analysis +
-`days_after`), plus the same two points for `^JKSE`, then computes
+float default 1.5, lookback_days int default 90)` (migration
+`055_accuracy_weekly_baselines`) over recommendations from the last
+`lookback_days` that are at least `days_after` old, **deduped to one per ticker
+per WIB week** (the week's last non-empty rec). Until 055 it took the last 100
+per-day recs; most of those were too new to score, so the sample collapsed to
+whichever two days happened to be old enough. For each it finds `price_at_rec`
+(latest snapshot at/before the analysis), `price_after` (earliest snapshot ≥
+analysis + `days_after`), the price `days_after` before the analysis, plus the
+same two points for `^JKSE`, then computes
 `actual_change_pct`, `benchmark_change_pct`, a `rec_class`, and `correct`:
 
 | `rec_class` | Keywords | Correct when |
@@ -28,6 +31,20 @@ at/before the analysis) and `price_after` (earliest snapshot ≥ analysis +
 | `HOLD-ISH` | HOLD, TUNGGU, MONITOR | tracked IHSG within `hold_band_pct` |
 
 `^JKSE` is excluded from its own scoring.
+
+## Baselines
+
+Every row also carries two baselines scored on the same recs, so a rate has a
+yardstick:
+
+- `hold_baseline_correct`: "always HOLD", under the HOLD-ish rule below.
+- `momentum_baseline_correct`: the move over the `days_after` days before the
+  rec continues (up → BUY, down → SELL). Null when flat or no prior price.
+  `prior_change_pct` is that prior move.
+
+The week review shows the model rate, per-class rates and both baselines at 3,
+10 and 20-day horizons (`ACCURACY_HORIZONS` in `services/weekReview.ts`). The
+web ticker page still calls `recommendation_accuracy(3)`.
 
 ## Why HOLD-ish is benchmark-relative
 

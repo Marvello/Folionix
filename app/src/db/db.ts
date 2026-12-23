@@ -260,6 +260,12 @@ export async function replaceAllPeers(rows: PeerRow[]): Promise<void> {
   })
 }
 
+/** A holding's peer tickers, best rank first ([] for non-holdings). */
+export async function getPeerTickers(ticker: string): Promise<string[]> {
+  const { rows } = await q(`SELECT peer FROM stock_peers WHERE ticker = $1 ORDER BY rank`, [ticker])
+  return rows.map((r: { peer: string }) => r.peer)
+}
+
 export async function getAllPeers(): Promise<PeerRow[]> {
   const { rows } = await q(`SELECT ticker, peer, rank, basis, group_name FROM stock_peers ORDER BY ticker, rank`)
   return rows
@@ -816,10 +822,11 @@ export async function getAnalysesBetween(from: Date, to: Date): Promise<LlmAnaly
   return rows
 }
 
-export async function getRecommendationAccuracy(daysAfter = 3): Promise<RecommendationAccuracyRow[]> {
+/** One rec per ticker per WIB week over the last `lookbackDays`, scored `daysAfter` days later (migration 055). */
+export async function getRecommendationAccuracy(daysAfter = 3, lookbackDays = 90): Promise<RecommendationAccuracyRow[]> {
   const { rows } = await q(
-    `SELECT * FROM recommendation_accuracy($1)`,
-    [daysAfter],
+    `SELECT * FROM recommendation_accuracy($1, 1.5, $2) ORDER BY analysed_at DESC`,
+    [daysAfter, lookbackDays],
   )
   return rows
 }

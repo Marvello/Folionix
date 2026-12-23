@@ -1,6 +1,6 @@
 import { fmtIdr, fmtCap } from '../../../lib/format'
 import type { StockSnapshotRow } from '../../../lib/types'
-import { rsiLabel, type Indicators } from './indicators'
+import { LAGGARD_GAP_PP, PEER_WINDOW_DAYS, rsiLabel, type Indicators, type PeerStrength } from './indicators'
 
 export type Depth = 'LIGHT' | 'FULL' | 'DEEP'
 
@@ -70,6 +70,8 @@ export function buildPrompt(
   indicators?: Indicators | null,
   /** One-line 3-way peer valuation (ai/valuation.ts summary), computed in code. */
   valuation?: string | null,
+  /** 1M return vs same-sub-industry peers (holdings only), computed in code. */
+  peers?: PeerStrength | null,
 ): string {
   const ticker = snapshot.ticker.replace('.JK', '')
   const price = snapshot.current_price ?? 0
@@ -176,6 +178,12 @@ FUNDAMENTALS:
   const valuationBlock = valuation && depth !== 'LIGHT'
     ? `VALUATION (sector-aware, computed — the right multiple for this sector vs peer median, a quality metric that can justify a gap, and its own multi-year average):\n- ${valuation}`
     : ''
+  // ── Peer relative-strength block ──
+  const peersBlock = peers
+    ? `PEERS (same IDX sub-industry, last ${PEER_WINDOW_DAYS} trading days, computed):\n` +
+      `- Return: ${sign(peers.ownPct)}${peers.ownPct.toFixed(1)}% vs peer median ${sign(peers.peerMedianPct)}${peers.peerMedianPct.toFixed(1)}% ` +
+      `(${sign(peers.gapPp)}${peers.gapPp.toFixed(1)}pp) — rank ${peers.rank} of ${peers.of}`
+    : ''
   // ── News sentiment block ──
   let newsBlock = ''
   if (newsSentiment) {
@@ -202,6 +210,16 @@ FUNDAMENTALS:
 
   if (valuation && depth === 'FULL') {
     extraInstructions += 'Use the VALUATION line to say whether the stock looks cheap or expensive versus peers and its own history, and whether quality justifies it.\n'
+  }
+
+  if (peers) {
+    // 86% of calls were HOLD/MONITOR and HOLDs trailed IHSG by ~3pp: make the model rank
+    // the stock, and stop a passive HOLD on a clear laggard.
+    extraInstructions += 'Say whether the stock is a leader or a laggard among its peers, using the PEERS line.\n'
+    if (avgPrice && peers.gapPp <= -LAGGARD_GAP_PP) {
+      extraInstructions +=
+        `This holding lags its peer median by more than ${LAGGARD_GAP_PP}pp. Do NOT answer HOLD unless the VALUATION line shows it cheaper than peers with quality that justifies keeping it — say so explicitly. Otherwise choose TRIM, CUT LOSS, or AVERAGE DOWN with a concrete reason the gap will close.\n`
+    }
   }
 
   if (newsSentiment) {
@@ -265,6 +283,7 @@ PRICE:
 ${pnlBlock}
 ${fundamentalsBlock}
 ${valuationBlock}
+${peersBlock}
 ${technicalsBlock}
 ${trendBlock}
 ${newsBlock}

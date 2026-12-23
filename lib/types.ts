@@ -264,7 +264,13 @@ export interface RecommendationAccuracyRow {
   actual_change_pct: number | null
   /** IHSG move over the same window; null when no ^JKSE snapshot brackets it. */
   benchmark_change_pct: number | null
+  /** The ticker's move over the same number of days before the rec (momentum baseline input). */
+  prior_change_pct: number | null
   correct: boolean | null
+  /** "Always HOLD" scored on the same row (HOLD-ish rule). */
+  hold_baseline_correct: boolean | null
+  /** "Prior move continues" (up → BUY, down → SELL); null when flat or no prior price. */
+  momentum_baseline_correct: boolean | null
 }
 
 // Dividend schedule row (mirrors dividend_schedule table)

@@ -144,11 +144,44 @@ export function buildNumbersSection(
 }
 
 const ACCURACY_CLASSES = ['BUY-ISH', 'SELL-ISH', 'HOLD-ISH'] as const
+/** Scoring horizons in days: 3 is mostly noise for fundamentals-driven calls. */
+export const ACCURACY_HORIZONS = [3, 10, 20] as const
+export const ACCURACY_LOOKBACK_DAYS = 90
+
+export interface AccuracyWindow { days: number; rows: RecommendationAccuracyRow[] }
+
+/** `hits/n (pct%)` over the non-null values of one boolean column. */
+function rate(rows: RecommendationAccuracyRow[], pick: (r: RecommendationAccuracyRow) => boolean | null): string {
+  const judged = rows.map(pick).filter((v): v is boolean => v != null)
+  if (judged.length === 0) return '—'
+  const hits = judged.filter(Boolean).length
+  return `${((hits / judged.length) * 100).toFixed(0)}% (${hits}/${judged.length})`
+}
+
+/** Model vs the two baselines at each horizon — a rate means little without them. */
+export function buildHorizonTable(windows: AccuracyWindow[]): string[] {
+  if (windows.length === 0) return []
+  return [
+    `**Accuracy by horizon** (one rec per ticker per WIB week, last ${ACCURACY_LOOKBACK_DAYS} days; baselines scored on the same recs):`,
+    '',
+    '| Horizon | Model | BUY-ISH | HOLD-ISH | SELL-ISH | Always HOLD | Momentum |',
+    '|---|---:|---:|---:|---:|---:|---:|',
+    ...windows.map(({ days, rows }) => {
+      const cls = (c: string) => rate(rows.filter(r => r.rec_class === c), r => r.correct)
+      return `| ${days}d | ${rate(rows, r => r.correct)} | ${cls('BUY-ISH')} | ${cls('HOLD-ISH')} | ${cls('SELL-ISH')} | ` +
+        `${rate(rows, r => r.hold_baseline_correct)} | ${rate(rows, r => r.momentum_baseline_correct)} |`
+    }),
+    '',
+    '_Always HOLD: every rec replaced by HOLD (tracks IHSG within 1.5pp). Momentum: the move over the previous N days continues (up → BUY, down → SELL)._',
+    '',
+  ]
+}
 
 export function buildLedgerSection(
   ledger: RecLedgerEntry[],
   accuracy: RecommendationAccuracyRow[],
   failures: LedgerFailures = {},
+  windows: AccuracyWindow[] = [],
 ): string {
   const lines = ['## AI Recommendations This Week', '']
   if (ledger.length === 0) {
@@ -170,7 +203,7 @@ export function buildLedgerSection(
   if (scored.length > 0) {
     const hits = scored.filter(a => a.correct).length
     lines.push(
-      `**Recommendation accuracy** (last ${scored.length} scored recs, price ${accuracy[0]?.days_after ?? 3} days after): ` +
+      `**Recommendation accuracy** (${scored.length} scored recs, one per ticker per WIB week, price ${accuracy[0]?.days_after ?? 3} days after): ` +
       `${hits}/${scored.length} correct (${((hits / scored.length) * 100).toFixed(0)}%).`,
       '',
       // The blended number is dominated by whichever class is most numerous,
@@ -184,6 +217,7 @@ export function buildLedgerSection(
         return `| ${cls} | ${rows.length} | ${ok} | ${rows.length === 0 ? '—' : `${((ok / rows.length) * 100).toFixed(0)}%`} |`
       }),
       '',
+      ...buildHorizonTable(windows),
     )
   } else if (failures.accuracy) {
     lines.push('_⚠️ Recommendation accuracy unavailable — the scoring query failed._', '')
@@ -540,7 +574,7 @@ export function buildHandoverDoc(args: {
     : [
         '| Ticker | Rec | Class | Analysed | Price@Rec | Price+Nd | Move | IHSG | Correct |',
         '|---|---|---|---|---:|---:|---:|---:|---|',
-        ...args.accuracy.map(a =>
+        ...args.accuracy.slice(0, 100).map(a =>
           `| ${displayTicker(a.ticker)} | ${a.recommendation} | ${a.rec_class ?? 'N/A'} | ${(a.analysed_at ?? '').slice(0, 10)} | ${a.price_at_rec ?? 'N/A'} | ${a.price_after ?? 'N/A'} | ${pct(a.actual_change_pct)} | ${pct(a.benchmark_change_pct)} | ${a.correct == null ? 'N/A' : a.correct ? 'yes' : 'no'} |`),
       ]
   return [
@@ -565,13 +599,13 @@ export function buildHandoverDoc(args: {
     '- Recommendation extracted from the REKOMENDASI line (fallback: keyword scan): AVERAGE DOWN, TAKE PROFIT, CUT LOSS, HOLD, MONITOR, BUY, TRIM.',
     '- Data sources today: yahoo-finance2 (prices + fundamentals), Google News RSS (sentiment), own snapshot history (technicals), IDX-IC peer groups (sector-relative valuation), Finnhub (optional fallback, USD). No broker flow, no order-book data.',
     '- Non-stock assets: gold valued at the venue sell-back price (Cermati), mutual funds at latest NAV (Cermati, fx-converted), bonds at par. Income (dividends, fund distributions, coupons) is tracked separately from capital; Total Return = Capital + Income − Fees.',
-    '- Accuracy scoring: one rec per ticker per WIB day (the last); BUY-ish correct when price rises after N days, SELL-ish when it falls. HOLD-ish is scored against IHSG — correct when the ticker tracked the index within 1.5pp over the window, since a HOLD is a decision to do nothing and the question is whether doing nothing cost anything. Absolute |move| < 5% is the fallback only when no IHSG snapshot brackets the window.',
+    '- Accuracy scoring: one rec per ticker per WIB week (the last) over the last 90 days, at 3/10/20-day horizons, next to two baselines (always HOLD; prior-move momentum); BUY-ish correct when price rises after N days, SELL-ish when it falls. HOLD-ish is scored against IHSG — correct when the ticker tracked the index within 1.5pp over the window, since a HOLD is a decision to do nothing and the question is whether doing nothing cost anything. Absolute |move| < 5% is the fallback only when no IHSG snapshot brackets the window.',
     '',
     args.numbersSection,
     ...(args.portfolioSections ?? []),
     args.ledgerSection,
     args.newsSection,
-    '## Full accuracy sample (last scored recommendations)',
+    '## Full accuracy sample (newest 100 scored recommendations, 3-day horizon)',
     '',
     ...accLines,
     '',
@@ -733,8 +767,13 @@ export async function runWeekReview(opts?: { send?: boolean }): Promise<WeekRevi
     failures.ledger = true
     console.error('[weekReview] ledger build failed:', err instanceof Error ? err.message : err)
   }
+  let accuracyWindows: AccuracyWindow[] = []
   try {
-    accuracy = await withRetry('recommendation_accuracy', () => getRecommendationAccuracy(3))
+    accuracyWindows = await Promise.all(ACCURACY_HORIZONS.map(async days => ({
+      days,
+      rows: await withRetry('recommendation_accuracy', () => getRecommendationAccuracy(days, ACCURACY_LOOKBACK_DAYS)),
+    })))
+    accuracy = accuracyWindows[0].rows
   } catch (err) {
     failures.accuracy = true
     console.error('[weekReview] accuracy RPC failed:', err instanceof Error ? err.message : err)
@@ -785,7 +824,7 @@ export async function runWeekReview(opts?: { send?: boolean }): Promise<WeekRevi
     buildActivitySection(activity, activityFailed),
     buildUpcomingSection(upcoming, upcomingFailed),
   ]
-  const ledgerSection = buildLedgerSection(ledger, accuracy, failures)
+  const ledgerSection = buildLedgerSection(ledger, accuracy, failures, accuracyWindows)
   const newsSection = buildNewsSection(sentiments)
   const critiqueSection = await buildSelfCritique([numbersSection, ...portfolioSections, ledgerSection, newsSection])
 

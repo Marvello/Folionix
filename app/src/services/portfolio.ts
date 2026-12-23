@@ -1,9 +1,9 @@
 import 'dotenv/config'
 import {
   loadPortfolio, saveSnapshot, getLatestSnapshot, saveAnalysis, getLatestAnalysis, getLastAlertedAnalysis,
-  getWatchlist, getSnapshotSeries, getSnapshotPrice, getValuation, getClassification,
+  getWatchlist, getSnapshotSeries, getSnapshotPrice, getValuation, getClassification, claimScheduledRun, getPeerTickers,
 } from '../db/db'
-import { computeIndicators, toDailySeries, type Indicators } from '../ai/indicators'
+import { computeIndicators, momentumPct, peerStrength, PEER_WINDOW_DAYS, toDailySeries, type Indicators, type PeerStrength } from '../ai/indicators'
 import { fetchStock } from '../providers/market'
 import { getNewsSentiment, untrusted } from './news'
 import { callLlmWithModel, extractRecommendation, cleanForTelegram, HELD_RECOMMENDATIONS, WATCHLIST_RECOMMENDATIONS } from '../ai/llm'
@@ -12,6 +12,7 @@ import { sendTelegram } from '../telegram/client'
 import { ALERT_FOOTER, evaluateAlert, shouldReanalyze } from '../telegram/alerts'
 import { escapeHtml, normalizeTicker } from '../../../lib/format'
 import { mapPool } from '../utils/mapPool.js'
+import { isDown, record, type DayHealth } from './analysisHealth'
 
 type Depth = 'LIGHT' | 'FULL' | 'DEEP'
 
@@ -111,6 +112,20 @@ export async function computeTickerIndicators(jk: string): Promise<Indicators | 
   }
 }
 
+/** 1M return vs the holding's peers (stock_peers). Best-effort — null when not a holding or on failure. */
+export async function computePeerStrength(jk: string): Promise<PeerStrength | null> {
+  try {
+    const peers = await getPeerTickers(jk)
+    if (peers.length === 0) return null
+    const [own, ...rest] = await Promise.all([jk, ...peers].map(async t =>
+      momentumPct(toDailySeries(await getSnapshotSeries(t)), PEER_WINDOW_DAYS)))
+    return peerStrength(own, rest)
+  } catch (err) {
+    console.error(`[peers] ${jk} strength failed:`, err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
 async function analyzeOneTicker(
   ticker: string,
   avgPrice: number,
@@ -118,12 +133,12 @@ async function analyzeOneTicker(
   notes: string | null,
   depth: Depth,
   alerts: AlertMode = 'dedup',
-): Promise<void> {
+): Promise<boolean> {   // true = a fresh analysis was saved
   const jk = normalizeTicker(ticker)
   const snap = await fetchStock(ticker, avgPrice, lots, notes)
   const snapshotId = await saveSnapshot(snap)
 
-  if (NO_LLM) return
+  if (NO_LLM) return false
 
   const prevAnalysis = await getLatestAnalysis(jk)
 
@@ -135,12 +150,13 @@ async function analyzeOneTicker(
   )
   if (!gate.reanalyze) {
     console.log(`[analysis] ${jk}: skipped (${gate.reason})`)
-    return
+    return false
   }
 
-  const [sentiment, indicators] = await Promise.all([
+  const [sentiment, indicators, peers] = await Promise.all([
     getNewsSentiment(jk, depth),
     computeTickerIndicators(jk),
+    computePeerStrength(jk),
   ])
   const newsSentiment = sentiment || undefined
 
@@ -152,7 +168,7 @@ async function analyzeOneTicker(
         industry: (cls.sub_industry ?? cls.industry) ? untrusted((cls.sub_industry ?? cls.industry)!, 80) : undefined,
       }
     : undefined
-  const prompt = buildPrompt(snap, null, depth, newsSentiment, metadata, indicators, valuation?.summary)
+  const prompt = buildPrompt(snap, null, depth, newsSentiment, metadata, indicators, valuation?.summary, peers)
   // Temperature 0: this call decides the recommendation; sampling noise caused HOLD↔MONITOR alert churn.
   const { text: raw, model } = await callLlmWithModel(prompt, { system: ANALYSIS_SYSTEM, temperature: 0 })
   const cleanHtml = cleanForTelegram(raw)
@@ -170,6 +186,34 @@ async function analyzeOneTicker(
   const sent = shouldSend && await sendTelegram(header + cleanHtml + ALERT_FOOTER)
 
   await saveAnalysis(snapshotId, jk, model, raw, cleanHtml, recommendation, sent, alertEval.isSame)
+  return true
+}
+
+// ── Analysis health: one Telegram alert per WIB day when every analysis fails ──
+let health: DayHealth | null = null
+
+async function trackHealth(label: string, results: PromiseSettledResult<boolean>[]): Promise<void> {
+  const now = new Date()
+  for (const r of results) {
+    if (r.status === 'rejected') {
+      console.error(`[${label}] ticker failed:`, r.reason)
+      health = record(health, now, false, r.reason)
+    } else if (r.value) {
+      health = record(health, now, true)
+    }
+  }
+  if (!isDown(health) || noTelegram()) return
+  try {
+    // DB claim, not just memory: a restart must not re-send today's alert
+    if (!await claimScheduledRun('analysis-down-alert', health!.day)) return
+    await sendTelegram(
+      `⚠️ <b>Folionix analysis is failing</b>\n` +
+      `${health!.failed} ticker analyses failed today (WIB) and none succeeded.\n` +
+      `Last error: <code>${escapeHtml((health!.lastError ?? '').slice(0, 300))}</code>`,
+    )
+  } catch (err) {
+    console.error('[analysis] health alert failed:', err instanceof Error ? err.message : err)
+  }
 }
 
 export async function runPortfolioPipeline(rawTickers?: string[], depth: Depth = 'FULL', alerts: AlertMode = 'dedup'): Promise<void> {
@@ -201,9 +245,7 @@ export async function runPortfolioPipeline(rawTickers?: string[], depth: Depth =
       throw new Error(`${ticker}: ${String(err)}`)
     }),
   )
-  for (const r of results) {
-    if (r.status === 'rejected') console.error('[portfolio] ticker failed:', r.reason)
-  }
+  await trackHealth('portfolio', results)
 }
 
 export async function runWatchlistPipeline(alerts: AlertMode = 'dedup'): Promise<void> {
@@ -218,9 +260,7 @@ export async function runWatchlistPipeline(alerts: AlertMode = 'dedup'): Promise
       throw new Error(`${entry.ticker}: ${String(err)}`)
     }),
   )
-  for (const r of results) {
-    if (r.status === 'rejected') console.error('[watchlist] ticker failed:', r.reason)
-  }
+  await trackHealth('watchlist', results)
 }
 
 // ── CLI entry ──

@@ -20,7 +20,8 @@ const accuracyRow = (over: Partial<RecommendationAccuracyRow> = {}): Recommendat
   ticker: 'BBCA', recommendation: 'BUY', rec_class: 'BUY-ISH',
   analysed_at: '2026-07-10T02:00:00Z',
   price_at_rec: 9000, price_after: 9200, days_after: 3,
-  actual_change_pct: 2.22, benchmark_change_pct: 0.5, correct: true, ...over,
+  actual_change_pct: 2.22, benchmark_change_pct: 0.5, prior_change_pct: 1, correct: true,
+  hold_baseline_correct: false, momentum_baseline_correct: true, ...over,
 })
 
 describe('buildNumbersSection', () => {
@@ -84,6 +85,16 @@ describe('buildLedgerSection', () => {
     expect(md).toContain('| SELL-ISH | 1 | 0 | 0% |')
     expect(md).toContain('| BUY-ISH | 1 | 0 | 0% |')
     expect(md).toContain('4/6 correct (67%)')
+  })
+
+  it('renders model vs baselines per horizon', () => {
+    const rows = [
+      accuracyRow(),
+      accuracyRow({ rec_class: 'HOLD-ISH', recommendation: 'HOLD', correct: false, hold_baseline_correct: false, momentum_baseline_correct: null }),
+    ]
+    const md = buildLedgerSection([], rows, {}, [{ days: 3, rows }, { days: 10, rows: [] }])
+    expect(md).toContain('| 3d | 50% (1/2) | 100% (1/1) | 0% (0/1) | — | 0% (0/2) | 100% (1/1) |')
+    expect(md).toContain('| 10d | — | — | — | — | — | — |')
   })
 
   it('shows a dash rather than NaN for a class with no scored recs', () => {

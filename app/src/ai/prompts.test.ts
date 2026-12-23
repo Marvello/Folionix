@@ -185,4 +185,22 @@ describe('buildPrompt', () => {
     expect(buildPrompt(mockSnap, null, 'LIGHT', undefined, undefined, null, v)).not.toContain('VALUATION')
     expect(buildPrompt(mockSnap, null, 'DEEP')).not.toContain('Sector Comparison')
   })
+
+  it('shows peers and bars a passive HOLD on a held laggard', async () => {
+    const { buildPrompt } = await import('./prompts.js')
+    const lag = { ownPct: -8, peerMedianPct: 1, gapPp: -9, rank: 5, of: 5 }
+    const prompt = buildPrompt(mockSnap, null, 'FULL', undefined, undefined, null, null, lag)
+    expect(prompt).toContain('-8.0% vs peer median +1.0% (-9.0pp) — rank 5 of 5')
+    expect(prompt).toContain('Do NOT answer HOLD')
+    const leader = buildPrompt(mockSnap, null, 'FULL', undefined, undefined, null, null, { ...lag, ownPct: 3, gapPp: 2, rank: 1 })
+    expect(leader).toContain('leader or a laggard')
+    expect(leader).not.toContain('Do NOT answer HOLD')
+  })
+
+  it('never applies the laggard rule to a watchlist ticker', async () => {
+    const { buildPrompt } = await import('./prompts.js')
+    const watch: StockSnapshotRow = { ...mockSnap, avg_price: 0, lots: 0 }
+    const prompt = buildPrompt(watch, null, 'FULL', undefined, undefined, null, null, { ownPct: -8, peerMedianPct: 1, gapPp: -9, rank: 5, of: 5 })
+    expect(prompt).not.toContain('Do NOT answer HOLD')
+  })
 })

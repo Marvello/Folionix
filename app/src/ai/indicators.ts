@@ -100,6 +100,36 @@ export function computeIndicators(
   }
 }
 
+// ── Peer relative strength ──
+/** ~1 month of IDX trading days. */
+export const PEER_WINDOW_DAYS = 20
+/** A held stock this far behind its peer median is a laggard: HOLD needs a reason. */
+export const LAGGARD_GAP_PP = 5
+const MIN_PEERS = 3
+
+export interface PeerStrength {
+  ownPct: number
+  peerMedianPct: number
+  /** ownPct − peerMedianPct, in percentage points (negative = lagging). */
+  gapPp: number
+  /** 1 = best return among the stock and its peers. */
+  rank: number
+  of: number
+}
+
+/** Own vs peer returns over the same window; null without own data or ≥ 3 peer values. */
+export function peerStrength(ownPct: number | null, peerPcts: Array<number | null>): PeerStrength | null {
+  const peers = peerPcts.filter((v): v is number => v != null && Number.isFinite(v))
+  if (ownPct == null || peers.length < MIN_PEERS) return null
+  const sorted = [...peers].sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+  const peerMedianPct = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  return {
+    ownPct, peerMedianPct, gapPp: ownPct - peerMedianPct,
+    rank: peers.filter(p => p > ownPct).length + 1, of: peers.length + 1,
+  }
+}
+
 /** Human label for an RSI value, for small-model readability. */
 export function rsiLabel(rsi14: number): string {
   if (rsi14 >= 70) return 'overbought'

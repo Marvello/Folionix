@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toDailySeries, computeIndicators, momentumPct, rsiLabel, type DailyPoint } from './indicators'
+import { toDailySeries, computeIndicators, momentumPct, rsiLabel, peerStrength, type DailyPoint } from './indicators'
 
 const day = (i: number, close: number, volume: number | null = 1000): DailyPoint => ({
   date: `2026-06-${String(i + 1).padStart(2, '0')}`,
@@ -79,5 +79,17 @@ describe('rsiLabel', () => {
     expect(rsiLabel(50)).toBe('neutral')
     expect(rsiLabel(35)).toBe('bearish')
     expect(rsiLabel(20)).toBe('oversold')
+  })
+})
+
+describe('peerStrength', () => {
+  it('ranks the stock and measures the gap to the peer median', () => {
+    expect(peerStrength(-4, [2, 6, -10, null])).toEqual({ ownPct: -4, peerMedianPct: 2, gapPp: -6, rank: 3, of: 4 })
+    expect(peerStrength(1, [0, 2, 4, 6])).toMatchObject({ peerMedianPct: 3, rank: 4, of: 5 })
+  })
+
+  it('needs own data and at least 3 peer values', () => {
+    expect(peerStrength(null, [1, 2, 3])).toBeNull()
+    expect(peerStrength(1, [1, 2, null])).toBeNull()
   })
 })

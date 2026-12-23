@@ -8,6 +8,20 @@ description: Dated record of OKF concept drift fixes and sync passes.
 Append-only. Newest entries first. Each entry records what drifted in the
 codebase and which concept(s) were updated to match.
 
+## 2026-12-23 — recommendation quality
+
+- **[recommendation accuracy](metrics/recommendation-accuracy.md)**: migration
+  055 — one rec per ticker per WIB week over 90 days (was the last 100 per-day
+  recs), plus `prior_change_pct`, `hold_baseline_correct` and
+  `momentum_baseline_correct`. Week review shows 3/10/20-day horizons next to
+  the baselines.
+- **Analysis prompt**: PEERS block for holdings (20-trading-day return vs the
+  `stock_peers` median, rank). A holding more than 5pp behind its peers may not
+  get a plain HOLD unless the VALUATION line shows it cheaper than peers.
+- **Analysis health**: `services/analysisHealth.ts` sends one Telegram alert per
+  WIB day when ≥ 5 ticker analyses failed and none succeeded (claimed as
+  `scheduled_runs('analysis-down-alert', <day>)`).
+
 ## 2026-12-23 — MCP name/sector, peer-refresh retry
 
 - **Migration 054**: `llm_analyses.model`, `persona_analyses.model`,
