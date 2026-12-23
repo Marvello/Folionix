@@ -118,6 +118,7 @@ any database access is full access.
 
 - Both `app/` and `web/`: `DATABASE_URL`.
 - Web only: `AUTH_SECRET`, `AUTH_URL` (NextAuth).
+- Web only, optional: `MCP_API_TOKEN` (read-only MCP server at `/mcp`; unset = disabled).
 - Local `/aireview`: `FOLIONIX_WEB_URL`, `AIREVIEW_API_TOKEN` — the database is
   not reachable from a dev machine, so the command curls the deployed web app's
   `/api/weekly-reviews/latest` instead.

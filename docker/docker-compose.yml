@@ -125,6 +125,7 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-folionix}:${POSTGRES_PASSWORD}@folionix-db:5432/${POSTGRES_DB:-folionix}
       - AUTH_SECRET=${AUTH_SECRET:?AUTH_SECRET required}
       - AIREVIEW_API_TOKEN=${AIREVIEW_API_TOKEN:-}   # unset = /api/weekly-reviews/latest disabled (503)
+      - MCP_API_TOKEN=${MCP_API_TOKEN:-}             # unset = /mcp disabled (503)
       - NEXT_PUBLIC_APP_VERSION=${FOLIONIX_TAG:-latest}
     ports:
       - "127.0.0.1:3000:3000"   # local only; publish via a tunnel/reverse proxy

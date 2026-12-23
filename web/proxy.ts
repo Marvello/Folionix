@@ -5,12 +5,13 @@ import { contentSecurityPolicy, isHttps } from "@/lib/csp";
 export async function proxy(request: NextRequest) {
   const session = await auth();
   const path = request.nextUrl.pathname;
-  // /api/weekly-reviews is token-guarded in the route itself (bearer), not by
-  // the session gate — the local /aireview loop calls it headlessly.
+  // /api/weekly-reviews and /mcp are token-guarded in the route itself (bearer),
+  // not by the session gate — the /aireview loop and MCP clients call them headlessly.
   const isPublic =
     path.startsWith("/login") ||
     path.startsWith("/api/auth") ||
     path.startsWith("/api/weekly-reviews") ||
+    path === "/mcp" ||
     path === "/api/health";
 
   if (!session && !isPublic) {
