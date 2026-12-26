@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   buildNumbersSection, buildLedgerSection, buildNewsSection, buildHandoverDoc, priceAt,
   holdingValues, allocationPct, buildAllocationSection, collectWeekActivity, activityTotals,
-  buildActivitySection, collectUpcoming, buildUpcomingSection, wibDay,
+  buildActivitySection, collectUpcoming, buildUpcomingSection, wibDay, stripLeadingHeadings,
 } from './weekReview'
 import { aggregatePortfolio, type AggregateInput } from '../../../lib/aggregate'
 import type { BondHoldingRow, DividendScheduleRow, NewsSentimentRow, RecommendationAccuracyRow } from '../../../lib/types'
@@ -368,5 +368,13 @@ describe('buildHandoverDoc portfolio sections', () => {
     expect(md.indexOf('NUMBERS')).toBeLessThan(md.indexOf('ALLOC'))
     expect(md.indexOf('ACTIVITY')).toBeLessThan(md.indexOf('LEDGER'))
     expect(md).toContain('Portfolio-level observations')
+  })
+})
+
+describe('stripLeadingHeadings', () => {
+  it('drops the model\'s own heading(s), keeps body headings', () => {
+    expect(stripLeadingHeadings('## Self-Review\n\n**Recs.** ok\n\n## Later\nx')).toBe('**Recs.** ok\n\n## Later\nx')
+    expect(stripLeadingHeadings('# A\n## B\nbody')).toBe('body')
+    expect(stripLeadingHeadings('  plain body  ')).toBe('plain body')
   })
 })

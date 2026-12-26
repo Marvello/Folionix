@@ -3,7 +3,8 @@
 // analyze or skip. A plain sequence of steps over OrchestratorState (it used to be
 // a LangGraph graph with no checkpointer and a single branch — framework, no gain).
 import type { OrchestratorState, TickerSignal } from './state'
-import { detectSession } from './session'
+import { tradingSession } from './session'
+import { fetchLastTradeAt } from '../providers/market'
 import { detectSignalsForTicker, filterCooledSignals } from './signals'
 import { loadPortfolio, getWatchlist, getLatestSnapshots, getSnapshotBefore } from '../db/db'
 import { runPriceRefresh } from '../services/portfolio'
@@ -12,7 +13,7 @@ import { runAnalysis, decideDepth } from './analysis'
 async function detectSessionNode(
   state: OrchestratorState,
 ): Promise<Partial<OrchestratorState>> {
-  const session = detectSession()
+  const session = await tradingSession(() => fetchLastTradeAt())
   return { current_session: session, last_session: state.current_session, last_check: new Date().toISOString() }
 }
 

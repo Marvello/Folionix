@@ -11,7 +11,7 @@ export const PERSONA_KEYS = [
   'damodaran', 'munger', 'fisher', 'ackman', 'pabrai', 'jhunjhunwala',
 ] as const
 
-export type SettingType = 'number' | 'bool' | 'hours' | 'personas' | 'text'
+export type SettingType = 'number' | 'bool' | 'hours' | 'personas' | 'text' | 'dates'
 
 export interface SettingDef {
   key: string
@@ -128,6 +128,11 @@ export const SETTINGS: SettingDef[] = [
     help: 'Hours of the day (Jakarta time, 24-hour clock, comma-separated) when KSEI is checked for newly registered corporate bonds. Each listed hour runs once per day.',
     example: '"9,15" → 09:00 and 15:00 WIB.',
   },
+  {
+    key: 'MARKET_HOLIDAYS', group: 'Schedules', label: 'IDX holidays', type: 'dates', default: 'none', unit: 'dates (YYYY-MM-DD)',
+    help: 'Extra days the stock exchange is closed (public holidays, cuti bersama), comma-separated. On these days no stock prices are analysed and no signals fire, from pre-market on. Holidays you do not list are still detected automatically once the session should have opened and the IHSG index has not traded, but listing them skips that first check. Write "none" for no extra holidays.',
+    example: '"2027-01-01,2027-03-20" → closed on New Year\'s Day and 20 March 2027.',
+  },
 ]
 
 export const SETTING_KEYS: ReadonlySet<string> = new Set(SETTINGS.map((s) => s.key))
@@ -179,11 +184,29 @@ export function validateSetting(key: string, raw: unknown): string {
       if (unknown.length) throw new Error(`${def.label}: unknown persona ${unknown.join(', ')}`)
       return [...new Set(names)].join(',')
     }
+    case 'dates': {
+      if (v.toLowerCase() === 'none') return 'none'
+      const parts = v.split(',').map((d) => d.trim()).filter(Boolean)
+      const isDay = (d: string) => {
+        const t = Date.parse(`${d}T00:00:00Z`)  // NaN for 2027-13-01; 2027-02-30 rolls over, caught below
+        return /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d
+      }
+      const bad = parts.find((d) => !isDay(d))
+      if (bad != null) throw new Error(`${def.label}: "${bad.slice(0, 20)}" is not a date — use YYYY-MM-DD, comma-separated`)
+      if (parts.length > 200) throw new Error(`${def.label}: at most 200 dates`)
+      return [...new Set(parts)].sort().join(',')
+    }
     case 'text': {
       if (v.length > 200 || /\s/.test(v)) throw new Error(`${def.label}: a single model name without spaces`)
       return v
     }
   }
+}
+
+/** The set of dates in a MARKET_HOLIDAYS value ("none" or unset → empty). */
+export function parseHolidays(raw: string | undefined): Set<string> {
+  if (!raw || raw.trim().toLowerCase() === 'none') return new Set()
+  return new Set(raw.split(',').map((d) => d.trim()).filter(Boolean))
 }
 
 /** Cross-field checks the single-value validator cannot see. `values` = the

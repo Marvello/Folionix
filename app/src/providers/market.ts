@@ -17,6 +17,17 @@ const yf = new YahooFinance({
   fetch: (url, init) => fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(YAHOO_TIMEOUT_MS) }),
 })
 
+/** Time of IHSG's last trade (yahoo `regularMarketTime`); null when yahoo fails. */
+export async function fetchLastTradeAt(symbol = '^JKSE'): Promise<Date | null> {
+  try {
+    const quote = await withRetry(() => yf.quote(symbol), 2, 500)
+    return quote.regularMarketTime ?? null
+  } catch (err) {
+    console.error(`[market] last-trade lookup for ${symbol} failed:`, err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
 /**
  * Yahoo divides an IDR share price by a book value per share reported in the
  * issuer's *financial* currency, so USD reporters (most IDX coal/mining names)

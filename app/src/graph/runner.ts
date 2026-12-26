@@ -1,8 +1,9 @@
 // app/src/graph/runner.ts
 import 'dotenv/config'
 import { runCycle } from './orchestrator'
-import { detectSession, isMarketActive } from './session'
+import { tradingSession, isMarketActive } from './session'
 import { runPortfolioPipeline } from '../services/portfolio'
+import { fetchLastTradeAt } from '../providers/market'
 import { claimPendingRefresh, claimScheduledRun, hasPendingRefresh, pruneHistory, releaseScheduledRun } from '../db/db'
 import { syncBondCouponSchedules, sendCouponReminders, checkNewBondRegistrations } from '../services/bonds'
 import { syncDividendSchedules, sendDividendReminders } from '../services/dividends'
@@ -185,7 +186,7 @@ async function main(): Promise<void> {
     // market day (~09:00 WIB, live prices). Keeps every held position analyzed
     // at least once per trading day; silent: Telegram alerts
     // are reserved for spike signals.
-    if (isMarketActive(detectSession(now)) && await due('portfolio-baseline', todayWib)) {
+    if (isMarketActive(await tradingSession(() => fetchLastTradeAt(), now)) && await due('portfolio-baseline', todayWib)) {
       try {
         console.log('[runner] running daily portfolio baseline analysis (silent)...')
         await runPortfolioPipeline(undefined, 'FULL', 'silent')

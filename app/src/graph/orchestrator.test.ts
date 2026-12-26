@@ -4,7 +4,8 @@ import type { OrchestratorState } from './state'
 const session = vi.fn()
 const runAnalysis = vi.fn()
 const latest = vi.fn()
-vi.mock('./session', () => ({ detectSession: () => session() }))
+vi.mock('./session', () => ({ tradingSession: async () => session() }))
+vi.mock('../providers/market', () => ({ fetchLastTradeAt: async () => null }))
 vi.mock('./analysis', () => ({ runAnalysis: (...a: unknown[]) => runAnalysis(...a), decideDepth: () => 'DEEP' }))
 vi.mock('../services/portfolio', () => ({ runPriceRefresh: vi.fn() }))
 vi.mock('../db/db', () => ({

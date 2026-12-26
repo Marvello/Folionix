@@ -126,6 +126,19 @@ export async function computePeerStrength(jk: string): Promise<PeerStrength | nu
   }
 }
 
+/**
+ * Skip re-analysis while price sits still and the last call is still fresh —
+ * a repeated unchanged HOLD is noise, not a recommendation. Shared by the inline
+ * pass and deep-run enqueue, so a signal can't bypass it.
+ */
+export async function worthReanalyzing(jk: string, price: number | null): Promise<boolean> {
+  const prevAnalysis = await getLatestAnalysis(jk)
+  const prevPrice = prevAnalysis ? await getSnapshotPrice(prevAnalysis.snapshot_id) : null
+  const gate = shouldReanalyze(prevAnalysis, prevPrice, price, recStabilityPct(), recMaxAgeHours(), new Date())
+  if (!gate.reanalyze) console.log(`[analysis] ${jk}: skipped (${gate.reason})`)
+  return gate.reanalyze
+}
+
 async function analyzeOneTicker(
   ticker: string,
   avgPrice: number,
@@ -140,18 +153,7 @@ async function analyzeOneTicker(
 
   if (NO_LLM) return false
 
-  const prevAnalysis = await getLatestAnalysis(jk)
-
-  // Skip re-analysis while price sits still and the last call is still fresh —
-  // a repeated unchanged HOLD is noise, not a recommendation.
-  const prevPrice = prevAnalysis ? await getSnapshotPrice(prevAnalysis.snapshot_id) : null
-  const gate = shouldReanalyze(
-    prevAnalysis, prevPrice, snap.current_price, recStabilityPct(), recMaxAgeHours(), new Date(),
-  )
-  if (!gate.reanalyze) {
-    console.log(`[analysis] ${jk}: skipped (${gate.reason})`)
-    return false
-  }
+  if (!await worthReanalyzing(jk, snap.current_price)) return false
 
   const [sentiment, indicators, peers] = await Promise.all([
     getNewsSentiment(jk, depth),

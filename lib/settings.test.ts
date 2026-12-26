@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SETTINGS, validateCombination, validateSetting } from './settings'
+import { SETTINGS, parseHolidays, validateCombination, validateSetting } from './settings'
 
 describe('validateSetting', () => {
   it('normalises valid values', () => {
@@ -46,5 +46,22 @@ describe('validateCombination', () => {
     expect(() => validateCombination({ CONSENSUS_MIN_PERSONAS: '7' })).toThrow(/6 enabled/)
     expect(() => validateCombination({ CONSENSUS_MIN_PERSONAS: '3', PERSONAS: 'buffett,lynch' })).toThrow(/2 enabled/)
     expect(() => validateCombination({ CONSENSUS_MIN_PERSONAS: '12', PERSONAS: 'all' })).not.toThrow()
+  })
+})
+
+describe('MARKET_HOLIDAYS', () => {
+  it('normalises dates: trims, dedupes, sorts; accepts none', () => {
+    expect(validateSetting('MARKET_HOLIDAYS', ' 2027-03-20, 2027-01-01,2027-03-20 ')).toBe('2027-01-01,2027-03-20')
+    expect(validateSetting('MARKET_HOLIDAYS', 'None')).toBe('none')
+  })
+  it('rejects non-dates', () => {
+    for (const bad of ['2027-13-01', '2027-02-30', '27-01-01', '2027/01/01', 'tomorrow']) {
+      expect(() => validateSetting('MARKET_HOLIDAYS', bad), bad).toThrow(/YYYY-MM-DD/)
+    }
+  })
+  it('parses to a set', () => {
+    expect([...parseHolidays('2027-01-01,2027-03-20')]).toEqual(['2027-01-01', '2027-03-20'])
+    expect(parseHolidays('none').size).toBe(0)
+    expect(parseHolidays(undefined).size).toBe(0)
   })
 })

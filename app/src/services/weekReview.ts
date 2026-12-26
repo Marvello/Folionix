@@ -627,6 +627,11 @@ export function buildHandoverDoc(args: {
 
 // ── LLM SELF-CRITIQUE ───────────────────────────────────────────────────────
 
+/** The model often opens with its own "## Self-Review" under ours — drop leading headings. */
+export function stripLeadingHeadings(text: string): string {
+  return text.trim().replace(/^(#{1,6}[^\n]*\n+)+/, '').trim()
+}
+
 async function buildSelfCritique(sections: string[]): Promise<string> {
   const system = 'You are reviewing the weekly output of an automated portfolio system covering IDX stocks, gold, mutual funds and Indonesian government bonds. Be candid and concrete.'
   const prompt = [
@@ -638,11 +643,12 @@ async function buildSelfCritique(sections: string[]): Promise<string> {
     '2. The portfolio as a whole: how stocks, gold, funds and bonds each moved, any concentration warning, and whether this week\'s trades moved allocation toward or away from balance.',
     '3. One thing to act on or watch next week (cite an upcoming event if relevant).',
     '4. One concrete improvement to the analysis system (data or prompt).',
-    'No preamble, no HTML.',
+    'Note: the recommendations table lists every analysis run this week, so a ticker can repeat; the accuracy numbers already count one rec per ticker per WIB week, so repeats do not inflate them.',
+    'No preamble, no heading, no HTML.',
   ].join('\n')
   try {
     const text = await callLlm(prompt, { system })
-    return `## AI Self-Review\n\n${text.trim()}\n`
+    return `## AI Self-Review\n\n${stripLeadingHeadings(text)}\n`
   } catch (err) {
     console.error('[weekReview] self-critique LLM failed:', err instanceof Error ? err.message : err)
     return '## AI Self-Review\n\n_Local LLM unavailable this week — see handover document for raw data._\n'

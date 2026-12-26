@@ -6,7 +6,7 @@ import {
   savePersonaAnalysis, getRunPersonaResults,
 } from '../db/db'
 import { fetchStock } from '../providers/market'
-import { computeTickerIndicators } from './portfolio'
+import { computeTickerIndicators, worthReanalyzing } from './portfolio'
 import { computeAnalystScores } from '../ai/scores'
 import {
   enabledPersonas, PERSONAS, buildPersonaPrompt, parsePersonaResult,
@@ -46,6 +46,7 @@ export async function enqueueDeepRun(ticker: string): Promise<boolean> {
   const pos = portfolio[jk]
   const snap = await fetchStock(jk, pos?.avg_price ?? 0, pos?.lots ?? 0, pos?.notes ?? null)
   const snapshotId = await saveSnapshot(snap)
+  if (!await worthReanalyzing(jk, snap.current_price)) return false
 
   const [indicators, news, ks, valuation] = await Promise.all([
     computeTickerIndicators(jk),
