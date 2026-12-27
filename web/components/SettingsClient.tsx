@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil } from "lucide-react";
-import { SETTINGS, type SettingDef } from "@folionix/lib";
+import { Pencil, Search } from "lucide-react";
+import { SETTINGS, SETTING_GROUPS, type SettingDef } from "@folionix/lib";
 import { saveSetting, resetSetting } from "@/app/actions";
 import Modal from "@/components/Modal";
 import { Field, Form, FormActions, SecondaryButton, inputCls, useAsyncAction } from "@/components/Form";
@@ -16,11 +16,7 @@ export interface SettingRow {
   updated_by: string | null;
 }
 
-const GROUP_INTRO: Record<SettingDef["group"], string> = {
-  "Alerts & signals": "When the system reacts to market moves and what it pushes to Telegram.",
-  "Recommendation & AI": "How often stocks are re-analysed and which AI model and personas do the analysis.",
-  Schedules: "When background jobs run. All hours are Jakarta time (WIB).",
-};
+const sectionId = (group: string) => `settings-${group.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 
 const show = (def: SettingDef, v: string) =>
   def.type === "bool" ? (v === "true" ? "On" : "Off") : `${v}${def.unit && /^[\d.,]+$/.test(v) ? ` ${def.unit}` : ""}`;
@@ -71,7 +67,10 @@ export default function SettingsClient({ rows }: { rows: SettingRow[] }) {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const [editing, setEditing] = useState<SettingDef | null>(null);
   const [value, setValue] = useState("");
+  const [query, setQuery] = useState("");
+  const [changedOnly, setChangedOnly] = useState(false);
   const { busy, error, setError, run } = useAsyncAction<"save" | "reset">();
+  const [active, setActive] = useState<string>(SETTING_GROUPS[0].name);
 
   function open(def: SettingDef) {
     setEditing(def);
@@ -86,65 +85,137 @@ export default function SettingsClient({ rows }: { rows: SettingRow[] }) {
     router.refresh();
   }
 
-  const groups = [...new Set(SETTINGS.map((s) => s.group))];
   const override = editing ? byKey.get(editing.key) : undefined;
+  const needle = query.trim().toLowerCase();
+  const visible = SETTINGS.filter(
+    (def) =>
+      (!changedOnly || byKey.has(def.key)) &&
+      (!needle || `${def.label} ${def.key} ${def.help} ${def.group}`.toLowerCase().includes(needle)),
+  );
+
+  const sections = SETTING_GROUPS.map((g) => ({ ...g, defs: visible.filter((d) => d.group === g.name) })).filter(
+    (g) => g.defs.length > 0,
+  );
+  const sectionKey = sections.map((g) => g.name).join("|");
+
+  // Highlight the section nearest the top of the viewport in the nav
+  useEffect(() => {
+    const els = sectionKey.split("|").filter(Boolean).map((g) => document.getElementById(sectionId(g)));
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActive(top.target.getAttribute("data-group") ?? "");
+      },
+      { rootMargin: "-60px 0px -60% 0px" },
+    );
+    els.forEach((el) => el && io.observe(el));
+    return () => io.disconnect();
+  }, [sectionKey]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <h1 className="text-2xl font-medium text-tprimary">Settings</h1>
         <p className="mt-1 text-sm text-tmuted">
-          Changes apply to the running services within about a minute — no redeploy or restart. A setting marked <span className="text-tprimary">custom</span> was changed here and wins
-          over the server&apos;s .env file; &ldquo;Reset to default&rdquo; removes it so the .env value (or, if .env
-          does not set it, the built-in default shown) applies again. Secrets and connection details (database, API keys, tokens,
-          email) are not editable here and stay in .env.
+          Changes reach the running services within a minute. <span className="text-tprimary">Custom</span> values override
+          .env; secrets and connection details stay in .env. Open a setting to read what it does.
         </p>
       </div>
 
-      {groups.map((group) => (
-        <section key={group} className="rounded-lg border border-edge bg-component">
-          <header className="border-b border-edge p-4">
-            <h2 className="font-semibold text-tprimary">{group}</h2>
-            <p className="mt-0.5 text-xs text-tdim">{GROUP_INTRO[group]}</p>
-          </header>
-          <ul className="divide-y divide-edge">
-            {SETTINGS.filter((s) => s.group === group).map((def) => {
-              const row = byKey.get(def.key);
-              return (
-                <li key={def.key} className="flex flex-col gap-3 p-4 sm:flex-row sm:gap-6">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-medium text-tprimary">{def.label}</h3>
-                    <div className="mt-1">
-                      <Help def={def} />
-                    </div>
-                    <p className="mt-1 font-mono text-[11px] text-tdim">{def.key}</p>
-                  </div>
-                  <div className="flex shrink-0 items-start gap-3 sm:w-56 sm:flex-col sm:items-end">
-                    <div className="flex flex-col gap-1 sm:items-end">
-                      <span className="text-[11px] uppercase tracking-[0.06em] text-tdim">Current value</span>
-                      <ValueChip def={def} value={row?.value ?? def.default} custom={!!row} />
-                    </div>
-                    <p className="flex-1 text-[11px] leading-snug text-tdim sm:flex-none sm:text-right">
-                      {row ? (
-                        <>
-                          <span className="text-tsecondary">Custom</span> · changed {fmtAgo(row.updated_at)}
-                          {row.updated_by && <> by {row.updated_by}</>}
-                        </>
-                      ) : (
-                        "Built-in default, unless .env sets it"
-                      )}
-                    </p>
-                    <SecondaryButton size="sm" onClick={() => open(def)} aria-label={`Edit ${def.label}`}>
-                      <Pencil size={13} strokeWidth={1.5} />
-                      Edit
-                    </SecondaryButton>
-                  </div>
-                </li>
-              );
-            })}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search size={15} strokeWidth={1.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-tdim" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search settings…"
+            aria-label="Search settings"
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+        <label className="flex shrink-0 items-center gap-2 text-sm text-tsecondary">
+          <input type="checkbox" checked={changedOnly} onChange={(e) => setChangedOnly(e.target.checked)} />
+          Changed only ({SETTINGS.filter((d) => byKey.has(d.key)).length})
+        </label>
+      </div>
+
+      {visible.length === 0 && (
+        <p className="rounded-lg border border-edge bg-component p-6 text-center text-sm text-tmuted">
+          No setting matches{needle ? ` "${query.trim()}"` : ""}.
+        </p>
+      )}
+
+      <div className="lg:grid lg:grid-cols-[11rem_1fr] lg:gap-6">
+        <nav aria-label="Settings sections" className="sticky top-0 z-10 -mx-1 mb-4 bg-page py-2 lg:top-6 lg:mb-0 lg:self-start lg:py-0">
+          <ul className="flex gap-1 overflow-x-auto px-1 lg:flex-col lg:overflow-visible">
+            {sections.map(({ name, defs }) => (
+              <li key={name} className="shrink-0">
+                <a
+                  href={`#${sectionId(name)}`}
+                  aria-current={active === name ? "true" : undefined}
+                  className={`flex items-center justify-between gap-3 rounded-sm px-3 py-1.5 text-sm transition-colors duration-[120ms] ${
+                    active === name ? "bg-surface-container-high text-tprimary" : "text-tmuted hover:text-tprimary"
+                  }`}
+                >
+                  {name}
+                  <span className="font-mono text-[11px] tabular-nums text-tdim">{defs.length}</span>
+                </a>
+              </li>
+            ))}
           </ul>
-        </section>
-      ))}
+        </nav>
+        <div className="min-w-0 space-y-6">
+      {sections.map(({ name, intro, defs }) => {
+        return (
+          <section
+            key={name}
+            id={sectionId(name)}
+            data-group={name}
+            className="scroll-mt-16 lg:scroll-mt-6 rounded-lg border border-edge bg-component"
+          >
+            <header className="border-b border-edge px-4 py-3">
+              <h2 className="font-semibold text-tprimary">{name}</h2>
+              <p className="mt-0.5 text-xs text-tdim">{intro}</p>
+            </header>
+            <ul className="divide-y divide-edge">
+              {defs.map((def) => {
+                const row = byKey.get(def.key);
+                return (
+                  <li key={def.key}>
+                    <button
+                      type="button"
+                      onClick={() => open(def)}
+                      aria-label={`Edit ${def.label}`}
+                      className="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-edge/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-tprimary">{def.label}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-tdim">
+                          <span className="font-mono">{def.key}</span>
+                          {row && (
+                            <>
+                              {" · "}
+                              <span className="text-tsecondary">custom</span>, changed {fmtAgo(row.updated_at)}
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <div className="max-w-[45%] shrink-0">
+                        <ValueChip def={def} value={row?.value ?? def.default} custom={!!row} />
+                      </div>
+                      <Pencil size={14} strokeWidth={1.5} className="shrink-0 text-tdim" aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+
+        </div>
+      </div>
 
       {editing && (
         <Modal title={editing.label} onClose={() => setEditing(null)}>
