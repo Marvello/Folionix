@@ -1,5 +1,5 @@
 # Woodpecker CI (tower, http://ci.turing.lan) — replaced the app chain of .github/workflows/build.yml (2026-12-16).
-# tsc + migrations against a throwaway Postgres 18 + vitest; pushes to main then publish
+# tsc + migrations against a throwaway Postgres 18 + eslint + vitest; pushes to main then publish
 # ghcr.io/marvello/folionix-app (:latest + :<sha8>, amd64+arm64). Prod pulls :latest.
 # Needs: repo Trusted → Volumes (host docker socket), secret ghcr_token (global).
 # Images are digest-pinned; Dependabot doesn't read .woodpecker/, so bump by hand —
@@ -38,7 +38,7 @@ steps:
       - psql "$$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f db/schema.sql
       - DATABASE_URL="$$TEST_DATABASE_URL" pnpm -C app run migrate
       - DATABASE_URL="$$TEST_DATABASE_URL" pnpm -C app run migrate --check
-      - cd app && pnpm exec vitest run
+      - cd app && pnpm exec eslint . && pnpm exec vitest run
 
   image:
     image: docker:cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439

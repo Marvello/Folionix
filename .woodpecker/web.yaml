@@ -1,5 +1,5 @@
 # Woodpecker CI (tower, http://ci.turing.lan) — replaced the web chain of .github/workflows/build.yml (2026-12-16).
-# tsc + vitest + next build; pushes to main then publish ghcr.io/marvello/folionix-web
+# tsc + eslint + vitest + next build; pushes to main then publish ghcr.io/marvello/folionix-web
 # (:latest + :<sha8>, amd64+arm64). Prod pulls :latest. NEXT_PUBLIC_* are read at runtime.
 # Needs: repo Trusted → Volumes (host docker socket), secret ghcr_token (global).
 # Images are digest-pinned; Dependabot doesn't read .woodpecker/, so bump by hand —
@@ -24,6 +24,7 @@ steps:
       - pnpm install --frozen-lockfile
       - cd web
       - pnpm exec tsc --noEmit
+      - pnpm exec eslint .
       - pnpm test
       - pnpm run build
 

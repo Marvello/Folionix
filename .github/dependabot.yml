@@ -1,4 +1,4 @@
-# Keeps the SHA-pinned actions and digest-pinned base images current.
+# Keeps digest-pinned base images and npm packages current.
 # Pins block a silently re-pointed tag; these PRs are how updates still arrive.
 version: 2
 updates:
@@ -18,3 +18,14 @@ updates:
       # Postgres majors need dump/restore (a 17 volume can't be reused); upgrade deliberately.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /  # pnpm workspace root: one lockfile for app, web and lib
+    schedule: { interval: weekly, time: "09:00", timezone: Asia/Jakarta }
+    ignore:
+      # Blocked upstream: typescript-eslint has no TS 7 support, eslint-plugin-react (web) no eslint 10 support.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-patch: { update-types: [minor, patch] }
