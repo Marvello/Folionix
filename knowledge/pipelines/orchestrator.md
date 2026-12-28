@@ -46,7 +46,7 @@ gates handle every other product.
 | **Funds** (NAV) | daily ≥ 17:00 WIB | `runAssetDailyRefresh()` | [`refreshFundNavs`](fund-navs.md) (NAV final after close) |
 | **Gold** | daily ≥ 17:00 WIB | `runAssetDailyRefresh()` | [`refreshGoldPrices`](gold-holdings.md) |
 
-Hours are constants in `runner.ts` (`BOND_CHECK_HOUR_WIB=8`,
+Hours are constants in `schedule.ts` (`BOND_CHECK_HOUR_WIB=8`,
 `FOREX_CHECK_HOUR_WIB=9`, `ASSET_CHECK_HOUR_WIB=17`) — not env-tunable.
 
 ### On-demand refresh queue
