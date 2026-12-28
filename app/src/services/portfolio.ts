@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import {
   loadPortfolio, saveSnapshot, getLatestSnapshot, saveAnalysis, getLatestAnalysis, getLastAlertedAnalysis,
-  getWatchlist, getSnapshotSeries, getSnapshotPrice, getValuation, getClassification, claimScheduledRun, getPeerTickers,
+  getWatchlist, getSnapshotSeries, getSnapshotPrice, getValuation, getClassification, getKeyStats, claimScheduledRun, getPeerTickers,
 } from '../db/db'
 import { computeIndicators, momentumPct, peerStrength, PEER_WINDOW_DAYS, toDailySeries, type Indicators, type PeerStrength } from '../ai/indicators'
 import { fetchStock } from '../providers/market'
@@ -162,7 +162,7 @@ async function analyzeOneTicker(
   ])
   const newsSentiment = sentiment || undefined
 
-  const [valuation, cls] = await Promise.all([getValuation(jk), getClassification(jk)])
+  const [valuation, cls, keyStats] = await Promise.all([getValuation(jk), getClassification(jk), getKeyStats(jk)])
   const metadata = cls
     ? { // IDX profile text is third-party: plain, bounded, before it enters a prompt
         name: cls.name ? untrusted(cls.name, 120) : undefined,
@@ -170,7 +170,7 @@ async function analyzeOneTicker(
         industry: (cls.sub_industry ?? cls.industry) ? untrusted((cls.sub_industry ?? cls.industry)!, 80) : undefined,
       }
     : undefined
-  const prompt = buildPrompt(snap, null, depth, newsSentiment, metadata, indicators, valuation?.summary, peers)
+  const prompt = buildPrompt(snap, null, depth, newsSentiment, metadata, indicators, valuation?.summary, peers, keyStats)
   // Temperature 0: this call decides the recommendation; sampling noise caused HOLD↔MONITOR alert churn.
   const { text: raw, model } = await callLlmWithModel(prompt, { system: ANALYSIS_SYSTEM, temperature: 0 })
   const cleanHtml = cleanForTelegram(raw)

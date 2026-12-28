@@ -1,5 +1,5 @@
 import { fmtIdr, fmtCap } from '../../../lib/format'
-import type { StockSnapshotRow } from '../../../lib/types'
+import type { StockKeyStatsRow, StockSnapshotRow } from '../../../lib/types'
 import { LAGGARD_GAP_PP, PEER_WINDOW_DAYS, rsiLabel, type Indicators, type PeerStrength } from './indicators'
 
 export type Depth = 'LIGHT' | 'FULL' | 'DEEP'
@@ -54,6 +54,25 @@ function fmtNum(n: number, decimals = 0): string {
   })
 }
 
+/** FUNDAMENTALS lines from stock_key_stats. Missing values are left out, so the model has no "N/A" to fill in. */
+function keyStatsLines(k: Partial<StockKeyStatsRow> | null | undefined): string {
+  if (!k) return ''
+  const pct = (label: string, v: number | null | undefined, signed = false) =>
+    v == null ? null : `${label}: ${signed ? sign(v) : ''}${(v * 100).toFixed(1)}%`
+  const money = (label: string, v: number | null | undefined) => (v == null ? null : `${label}: ${fmtCap(v)}`)
+  return [
+    // yahoo reports a bank's EBITDA margin as 0, meaning "not applicable"
+    [pct('ROE', k.return_on_equity), pct('Net Margin', k.profit_margins), pct('EBITDA Margin', k.ebitda_margins || null)],
+    [k.trailing_eps == null ? null : `EPS (TTM): Rp ${fmtNum(k.trailing_eps, 2)}`],
+    [money('Total Debt', k.total_debt), money('Total Cash', k.total_cash)],
+    [pct('Revenue Growth YoY', k.revenue_growth, true), pct('Earnings Growth YoY', k.earnings_growth, true)],
+  ]
+    .map(parts => parts.filter(p => p != null).join(' | '))
+    .filter(Boolean)
+    .map(line => `\n- ${line}`)
+    .join('')
+}
+
 // ── BUILD PROMPT ───────────────────────────────────────────────────────────
 
 /** System prompt for buildPrompt's output — passed explicitly, never split out of the text. */
@@ -72,6 +91,8 @@ export function buildPrompt(
   valuation?: string | null,
   /** 1M return vs same-sub-industry peers (holdings only), computed in code. */
   peers?: PeerStrength | null,
+  /** Yahoo key statistics (daily fundamentals sweep). */
+  keyStats?: Partial<StockKeyStatsRow> | null,
 ): string {
   const ticker = snapshot.ticker.replace('.JK', '')
   const price = snapshot.current_price ?? 0
@@ -129,18 +150,11 @@ INVESTOR POSITION:
         : 'N/A'
     const cap = snapshot.market_cap_raw ? fmtCap(snapshot.market_cap_raw) : 'N/A'
     const volStr = snapshot.volume != null ? fmtNum(snapshot.volume) : 'N/A'
-    // TODO: beta — not in StockSnapshotRow; requires new column in stock_snapshots (schema change).
-    // TODO: roe_pct, profit_margin_pct — not in StockSnapshotRow; requires schema change + market.ts fetch.
-    // TODO: eps — not in StockSnapshotRow; requires schema change.
-    // TODO: debt_to_equity — not in StockSnapshotRow; requires schema change.
-    // TODO: avg_volume — removed from schema; was used to compare to current volume.
-    //        Consider computing from historical snapshots if needed.
-
     fundamentalsBlock = `
 FUNDAMENTALS:
 - P/E: ${pe} | P/B: ${pb}
 - Dividend Yield: ${divYield} | Market Cap: ${cap}
-- Volume: ${volStr}`
+- Volume: ${volStr}${keyStatsLines(keyStats)}`
   }
 
   // ── Technicals block (computed from our own snapshot history) ──

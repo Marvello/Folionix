@@ -4,7 +4,7 @@ import type {
   StockSnapshotRow, PositionRow, GoldPurchaseRow,
   FundCatalogRow, FundSnapshotRow, FundHoldingRow, FundPurchaseRow,
   BondHoldingRow, BondCouponScheduleRow, BondCouponPaymentRow,
-  WatchlistRow, LlmAnalysisRow, StockTransactionRow, DividendScheduleRow,
+  WatchlistRow, LlmAnalysisRow, StockTransactionRow, DividendScheduleRow, StockKeyStatsRow,
   WeeklyReviewRow, RecommendationAccuracyRow, NewsSentimentRow,
   StockDividendRow, FundDistributionRow, AccountChargeRow,
   AnalysisJobRow, PersonaAnalysisRow,
@@ -211,7 +211,7 @@ export async function saveAnalysis(
   return rows[0].id
 }
 
-export async function getKeyStats(ticker: string): Promise<Record<string, number | null> | null> {
+export async function getKeyStats(ticker: string): Promise<StockKeyStatsRow | null> {
   const { rows } = await q(`SELECT * FROM stock_key_stats WHERE ticker = $1`, [ticker])
   return rows[0] ?? null
 }

@@ -165,14 +165,27 @@ describe('buildPrompt', () => {
     expect(prompt).not.toContain('TECHNICALS')
   })
 
-  it('has TODO comments for missing fundamentals fields', async () => {
-    // Import the raw source text to verify TODO comments are present in code
-    const fs = await import('fs')
-    const src = fs.readFileSync(new URL('./prompts.ts', import.meta.url).pathname, 'utf-8')
-    expect(src).toContain('TODO: beta')
-    expect(src).toContain('TODO: roe_pct')
-    expect(src).toContain('TODO: eps')
-    expect(src).toContain('TODO: debt_to_equity')
+  it('adds key stats to FUNDAMENTALS (FULL/DEEP), leaving out missing values', async () => {
+    const { buildPrompt } = await import('./prompts.js')
+    const build = (depth: 'LIGHT' | 'FULL', ks: Parameters<typeof buildPrompt>[8]) =>
+      buildPrompt(mockSnap, null, depth, undefined, undefined, null, null, null, ks)
+    const full = {
+      return_on_equity: 0.213, profit_margins: 0.5, ebitda_margins: 0.61, trailing_eps: 445.5,
+      total_debt: 2.5e12, total_cash: 8e11, revenue_growth: 0.082, earnings_growth: -0.041,
+    }
+    const prompt = build('FULL', full)
+    expect(prompt).toContain('- ROE: 21.3% | Net Margin: 50.0% | EBITDA Margin: 61.0%')
+    expect(prompt).toContain('- EPS (TTM): Rp 445,50')
+    expect(prompt).toContain('- Total Debt: Rp 2,50T | Total Cash: Rp 800,00B')
+    expect(prompt).toContain('- Revenue Growth YoY: +8.2% | Earnings Growth YoY: -4.1%')
+    expect(build('LIGHT', full)).not.toContain('ROE:')
+
+    // Banks: yahoo sends EBITDA margin 0; other fields can be missing
+    const bank = build('FULL', { return_on_equity: 0.2, ebitda_margins: 0, total_debt: null, total_cash: null })
+    expect(bank).toContain('- ROE: 20.0%\n')
+    expect(bank).not.toContain('EBITDA Margin')
+    expect(bank).not.toContain('Total Debt')
+    expect(build('FULL', null)).toBe(buildPrompt(mockSnap, null, 'FULL'))
   })
 
   it('adds the VALUATION block and a grounded DEEP sector comparison only when valuation is supplied', async () => {
