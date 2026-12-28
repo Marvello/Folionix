@@ -1,5 +1,6 @@
 import { getPool } from "@/lib/db";
-import type { FundPurchase, FundNav, FundCatalogItem, ForexRate, FundDistribution, FundHolding } from "@/lib/types";
+import type { FundPurchase, FundNav, FundCatalogItem, ForexRate } from "@/lib/types";
+import type { FundDistributionRow, FundHoldingRow } from "@folionix/lib";
 import FundsClient from "@/components/FundsClient";
 
 export default async function FundsPage() {
@@ -23,8 +24,8 @@ export default async function FundsPage() {
       catalog={catRes.rows as FundCatalogItem[]}
       forexRates={fxRes.rows as ForexRate[]}
       knownPlatforms={platforms}
-      distributions={distRes.rows as FundDistribution[]}
-      holdings={holdRes.rows as FundHolding[]}
+      distributions={distRes.rows as FundDistributionRow[]}
+      holdings={holdRes.rows as FundHoldingRow[]}
     />
   );
 }

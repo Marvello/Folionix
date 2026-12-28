@@ -1,4 +1,4 @@
-import type { StockKeyStatsRow } from "@/lib/types";
+import type { StockKeyStatsRow } from "@folionix/lib";
 import { fmtAgo, isStale } from "@/lib/format";
 import { statGroups } from "@/lib/keystats";
 import EmptyState from "./EmptyState";

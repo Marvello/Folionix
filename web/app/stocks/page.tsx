@@ -1,5 +1,6 @@
 import { getPool } from "@/lib/db";
-import type { Position, Snapshot, Analysis, WatchRow, StockDividend, AccountCharge, StockTransaction } from "@/lib/types";
+import type { Position, Snapshot, Analysis, WatchRow } from "@/lib/types";
+import type { StockDividendRow, AccountChargeRow, StockTransactionRow } from "@folionix/lib";
 import PortfolioClient from "@/components/PortfolioClient";
 import WatchlistClient from "@/components/WatchlistClient";
 import AccountChargesClient from "@/components/AccountChargesClient";
@@ -58,8 +59,8 @@ export default async function StocksPage({
         snaps={snapRes.rows as Snapshot[]}
         recs={anaRes.rows as Pick<Analysis, "ticker" | "recommendation">[]}
         history={history}
-        dividends={divRes.rows as StockDividend[]}
-        txns={txnRes.rows as StockTransaction[]}
+        dividends={divRes.rows as StockDividendRow[]}
+        txns={txnRes.rows as StockTransactionRow[]}
         initialBuy={buy}
         peers={peerRes.rows as PeerRow[]}
         valuations={valRes.rows as Valuation[]}
@@ -71,7 +72,7 @@ export default async function StocksPage({
         portfolioTickers={positions.map((p) => p.ticker)}
         history={history}
       />
-      <AccountChargesClient charges={chgRes.rows as AccountCharge[]} />
+      <AccountChargesClient charges={chgRes.rows as AccountChargeRow[]} />
     </div>
   );
 }

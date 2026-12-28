@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { mergeTxnLedger } from "@/lib/ledger-view";
-import type { StockTransaction, StockDividend } from "@/lib/types";
+import type { StockTransactionRow, StockDividendRow } from "@folionix/lib";
 
 describe("mergeTxnLedger", () => {
   it("merges txns + dividends, newest first", () => {
-    const txns: StockTransaction[] = [
+    const txns: StockTransactionRow[] = [
       { id: 1, ticker: "BBCA", side: "BUY", lots: 10, price: 5000, fee: 100, txn_at: "2024-01-10T00:00:00Z", notes: null },
       { id: 2, ticker: "BBCA", side: "SELL", lots: 5, price: 6000, fee: 50, txn_at: "2026-05-01T00:00:00Z", notes: null },
     ];
-    const divs: StockDividend[] = [
+    const divs: StockDividendRow[] = [
       { id: 9, ticker: "BBCA", amount: 3000, per_share: 20, paid_at: "2025-06-26", notes: null },
     ];
     const out = mergeTxnLedger(txns, divs);

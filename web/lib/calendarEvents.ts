@@ -3,11 +3,8 @@
 // funds, and bonds. Pure — rows in, events out.
 import { estimateCouponNet, inferPaymentsPerYear, latestPaymentByHolding } from "@folionix/lib";
 import { displayTicker, fmtIdr } from "./format";
-import type {
-  BondCouponSchedule, BondHolding, BondCouponPayment,
-  StockTransaction, StockDividend, DividendSchedule, Position,
-  GoldPurchase, FundPurchase,
-} from "./types";
+import type { BondCouponSchedule, BondHolding, BondCouponPayment, Position, GoldPurchase, FundPurchase } from "./types";
+import type { StockTransactionRow, StockDividendRow, DividendScheduleRow } from "@folionix/lib";
 
 export type CalendarEventKind = "income" | "buy" | "sell";
 
@@ -38,9 +35,9 @@ export function buildCalendarEvents({
   bondSchedules: BondCouponSchedule[];
   bondHoldings: BondHolding[];
   bondPayments: BondCouponPayment[];
-  stockTxns: StockTransaction[];
-  stockDividends: StockDividend[];
-  dividendSchedule: DividendSchedule[];
+  stockTxns: StockTransactionRow[];
+  stockDividends: StockDividendRow[];
+  dividendSchedule: DividendScheduleRow[];
   positions: Position[];
   goldPurchases: GoldPurchase[];
   fundPurchases: FundPurchase[];

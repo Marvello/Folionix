@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildCalendarEvents } from "./calendarEvents";
-import type { BondCouponSchedule, BondHolding, BondCouponPayment, StockTransaction, StockDividend, DividendSchedule, GoldPurchase, FundPurchase, Position } from "./types";
+import type { BondCouponSchedule, BondHolding, BondCouponPayment, GoldPurchase, FundPurchase, Position } from "./types";
+import type { StockTransactionRow, StockDividendRow, DividendScheduleRow } from "@folionix/lib";
 
 const bondHolding = (over: Partial<BondHolding> = {}): BondHolding => ({
   id: 1, series_type: "CORP", series_code: "INKP05BCN1", platform: "bibit",
@@ -18,9 +19,9 @@ const base = {
   bondSchedules: [] as BondCouponSchedule[],
   bondHoldings: [] as BondHolding[],
   bondPayments: [] as BondCouponPayment[],
-  stockTxns: [] as StockTransaction[],
-  stockDividends: [] as StockDividend[],
-  dividendSchedule: [] as DividendSchedule[],
+  stockTxns: [] as StockTransactionRow[],
+  stockDividends: [] as StockDividendRow[],
+  dividendSchedule: [] as DividendScheduleRow[],
   positions: [] as Position[],
   goldPurchases: [] as GoldPurchase[],
   fundPurchases: [] as FundPurchase[],
@@ -99,9 +100,9 @@ describe("buildCalendarEvents — dividends", () => {
   });
 
   it("scheduled dividend → estimated from per-share × lots × 100, skipped when already recorded", () => {
-    const schedRow: DividendSchedule = {
+    const schedRow: DividendScheduleRow = {
       ticker: "TLKM.JK", cum_date: null, ex_date: "2026-07-20", recording_date: null,
-      pay_date: "2026-08-05", amount_per_share: 100, amount_estimated: false, currency: "IDR",
+      pay_date: "2026-08-05", amount_per_share: 100, amount_estimated: false, currency: "IDR", id: 1, source: "idx", synced_at: "2026-07-01T00:00:00Z",
     };
     const events = buildCalendarEvents({
       ...base,
@@ -124,8 +125,8 @@ describe("buildCalendarEvents — dividends", () => {
     const events = buildCalendarEvents({
       ...base,
       dividendSchedule: [
-        { ticker: "UNVR.JK", cum_date: null, ex_date: "2026-07-20", recording_date: null, pay_date: "2026-08-05", amount_per_share: 50, amount_estimated: false, currency: "IDR" },
-        { ticker: "TLKM.JK", cum_date: null, ex_date: "2026-07-21", recording_date: null, pay_date: null, amount_per_share: 50, amount_estimated: false, currency: "IDR" },
+        { ticker: "UNVR.JK", cum_date: null, ex_date: "2026-07-20", recording_date: null, pay_date: "2026-08-05", amount_per_share: 50, amount_estimated: false, currency: "IDR", id: 1, source: "idx", synced_at: "2026-07-01T00:00:00Z" },
+        { ticker: "TLKM.JK", cum_date: null, ex_date: "2026-07-21", recording_date: null, pay_date: null, amount_per_share: 50, amount_estimated: false, currency: "IDR", id: 1, source: "idx", synced_at: "2026-07-01T00:00:00Z" },
       ],
       positions: [{ ticker: "TLKM.JK", avg_price: 2500, lots: 5 } as Position],
     });

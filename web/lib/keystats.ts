@@ -1,4 +1,4 @@
-import type { StockKeyStatsRow } from "@/lib/types";
+import type { StockKeyStatsRow } from "@folionix/lib";
 import { fmtIdr, fmtIdrCompact } from "@/lib/format";
 
 export type Stat = { label: string; value: string };

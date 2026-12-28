@@ -2,10 +2,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getPool } from "@/lib/db";
 import { fmtIdr, fmtNum, fmtPctAbs, fmtWib, fmtWibDate, fmtAgo, newsCutoffIso, normalizeTicker, displayTicker } from "@/lib/format";
-import type {
-  Position, Snapshot, Analysis, NewsRow, AccuracyRow, StockTransaction, StockDividend,
-  StockKeyStatsRow, StockFinancialRow, CorporateActionRow,
-} from "@/lib/types";
+import type { Position, Snapshot, Analysis, NewsRow, AccuracyRow } from "@/lib/types";
+import type { StockTransactionRow, StockDividendRow, StockKeyStatsRow, StockFinancialRow, CorporateActionRow } from "@folionix/lib";
 import PriceChart from "@/components/PriceChart";
 import AnalysisNewsPanels from "@/components/AnalysisNewsPanels";
 import DetailTabs from "@/components/DetailTabs";
@@ -75,8 +73,8 @@ export default async function TickerDetail({
 
   const snaps = snapRes.rows as Snapshot[];
   const position = (posRes.rows[0] ?? null) as Position | null;
-  const txns = txnRes.rows as StockTransaction[];
-  const dividends = divRes.rows as StockDividend[];
+  const txns = txnRes.rows as StockTransactionRow[];
+  const dividends = divRes.rows as StockDividendRow[];
   const analyses = anaRes.rows as Analysis[];
   const news = newsRes.rows as NewsRow[];
   const accuracy = (accRes.rows as AccuracyRow[]).filter((r) => normalizeTicker(r.ticker) === t);

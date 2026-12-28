@@ -1,4 +1,4 @@
-import type { CorporateActionRow } from "@/lib/types";
+import type { CorporateActionRow } from "@folionix/lib";
 import { fmtIdr, fmtWibDate, wibDateKey } from "@/lib/format";
 import EmptyState from "./EmptyState";
 

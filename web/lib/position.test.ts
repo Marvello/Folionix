@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { positionMetrics } from "@/lib/position";
-import type { Position, StockDividend } from "@/lib/types";
+import type { Position } from "@/lib/types";
+import type { StockDividendRow } from "@folionix/lib";
 
 const pos = (o: Partial<Position> = {}): Position => ({
   ticker: "BBCA", avg_price: 5725, lots: 65, active: true,
   notes: null, realized_pnl: 0, updated_at: null, ...o,
 });
-const div = (amount: number): StockDividend => ({
+const div = (amount: number): StockDividendRow => ({
   ticker: "BBCA", amount, per_share: null, paid_at: "2026-01-01", notes: null,
 });
 

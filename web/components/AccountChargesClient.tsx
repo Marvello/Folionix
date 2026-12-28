@@ -5,31 +5,31 @@ import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { insertAccountCharge, deleteAccountCharge } from "@/app/actions";
 import { fmtIdr, fmtWibDate } from "@/lib/format";
-import type { AccountCharge } from "@/lib/types";
+import type { AccountChargeRow } from "@folionix/lib";
 import EmptyState from "@/components/EmptyState";
 import Modal, { ConfirmDialog } from "@/components/Modal";
 import { Field, Form, FormActions, PrimaryButton, SecondaryButton, inputCls, useAsyncAction } from "@/components/Form";
 import Pager from "@/components/Pager";
 import { usePaged } from "@/lib/usePaged";
 
-const CHARGE_TYPES: AccountCharge["type"][] = ["DATA_FEE", "METERAI", "LATE_FEE", "OTHER"];
+const CHARGE_TYPES: AccountChargeRow["type"][] = ["DATA_FEE", "METERAI", "LATE_FEE", "OTHER"];
 
-const CHARGE_LABEL: Record<AccountCharge["type"], string> = {
+const CHARGE_LABEL: Record<AccountChargeRow["type"], string> = {
   DATA_FEE: "Data Fee",
   METERAI: "Meterai",
   LATE_FEE: "Late Fee",
   OTHER: "Other",
 };
 
-export default function AccountChargesClient({ charges }: { charges: AccountCharge[] }) {
+export default function AccountChargesClient({ charges }: { charges: AccountChargeRow[] }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
-  const [removing, setRemoving] = useState<AccountCharge | null>(null);
+  const [removing, setRemoving] = useState<AccountChargeRow | null>(null);
 
   const totalCharges = charges.reduce((sum, c) => sum + (c.amount ?? 0), 0);
   const { page, setPage, totalPages, pageItems } = usePaged(charges);
 
-  async function save(chargedAt: string, type: AccountCharge["type"], amount: string, notes: string) {
+  async function save(chargedAt: string, type: AccountChargeRow["type"], amount: string, notes: string) {
     await insertAccountCharge({ charged_at: chargedAt, type, amount: Number(amount) || 0, notes });
     setCreating(false);
     router.refresh();
@@ -143,10 +143,10 @@ function ChargeForm({
   onSave,
 }: {
   onCancel: () => void;
-  onSave: (v: { chargedAt: string; type: AccountCharge["type"]; amount: string; notes: string }) => Promise<void>;
+  onSave: (v: { chargedAt: string; type: AccountChargeRow["type"]; amount: string; notes: string }) => Promise<void>;
 }) {
   const [chargedAt, setChargedAt] = useState(new Date().toISOString().slice(0, 10));
-  const [type, setType] = useState<AccountCharge["type"]>("DATA_FEE");
+  const [type, setType] = useState<AccountChargeRow["type"]>("DATA_FEE");
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
   const { busy, error, run } = useAsyncAction();
@@ -158,7 +158,7 @@ function ChargeForm({
           <input type="date" value={chargedAt} onChange={(e) => setChargedAt(e.target.value)} className={inputCls} />
         </Field>
         <Field label="Type">
-          <select value={type} onChange={(e) => setType(e.target.value as AccountCharge["type"])} className={inputCls}>
+          <select value={type} onChange={(e) => setType(e.target.value as AccountChargeRow["type"])} className={inputCls}>
             {CHARGE_TYPES.map((t) => (
               <option key={t} value={t}>{CHARGE_LABEL[t]}</option>
             ))}

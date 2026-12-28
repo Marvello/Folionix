@@ -1,4 +1,5 @@
-import type { Position, StockDividend } from "@/lib/types";
+import type { Position } from "@/lib/types";
+import type { StockDividendRow } from "@folionix/lib";
 
 const SHARES_PER_LOT = 100;
 
@@ -20,7 +21,7 @@ export interface PositionMetrics {
 export function positionMetrics(
   position: Position,
   currentPrice: number | null,
-  dividends: StockDividend[],
+  dividends: StockDividendRow[],
 ): PositionMetrics {
   const lots = position.lots ?? 0;
   const avgPrice = position.avg_price ?? 0;

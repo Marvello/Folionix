@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { statGroups } from "./keystats";
-import type { StockKeyStatsRow } from "@/lib/types";
+import type { StockKeyStatsRow } from "@folionix/lib";
 
 const sparse = { ticker: "BSSR.JK", fetched_at: "2026-09-07T00:00:00Z", price_to_book: 2.7 } as StockKeyStatsRow;
 

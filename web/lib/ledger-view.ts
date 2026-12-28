@@ -1,4 +1,4 @@
-import type { StockTransaction, StockDividend } from "@/lib/types";
+import type { StockTransactionRow, StockDividendRow } from "@folionix/lib";
 
 const SHARES_PER_LOT = 100;
 
@@ -16,8 +16,8 @@ export type LedgerEntry = {
 // newest first. Dividend rows leave lots/price/fee null and carry the payout in
 // `amount`; trade rows carry gross trade value in `amount`.
 export function mergeTxnLedger(
-  txns: StockTransaction[],
-  dividends: StockDividend[],
+  txns: StockTransactionRow[],
+  dividends: StockDividendRow[],
 ): LedgerEntry[] {
   const rows: LedgerEntry[] = [];
   for (const t of txns) {

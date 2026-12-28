@@ -1,4 +1,4 @@
-import type { StockFinancialRow } from "@/lib/types";
+import type { StockFinancialRow } from "@folionix/lib";
 import { fmtIdrCompact, fmtAgo, isStale } from "@/lib/format";
 import { Sparkline } from "./Sparkline";
 import EmptyState from "./EmptyState";

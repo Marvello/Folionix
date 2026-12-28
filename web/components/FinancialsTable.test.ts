@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { showEpsColumn } from "./FinancialsTable";
-import type { StockFinancialRow } from "@/lib/types";
+import type { StockFinancialRow } from "@folionix/lib";
 
 const row = (eps: number | null): StockFinancialRow => ({
   ticker: "BBCA.JK",

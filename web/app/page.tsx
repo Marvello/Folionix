@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getPool } from "@/lib/db";
 import { displayTicker, fmtIdr, fmtIdrCompact, fmtSigned, fmtWibDate, fmtAgo, dirGlyph, tone } from "@/lib/format";
 import { aggregatePortfolio } from "@folionix/lib";
-import type { Position, Snapshot, NewsRow, GoldPurchase, GoldPrice, BondHolding, BondCouponSchedule, BondCouponPayment, FundPurchase, FundNav, StockTransaction, StockDividend, DividendSchedule } from "@/lib/types";
+import type { Position, Snapshot, NewsRow, GoldPurchase, GoldPrice, BondHolding, BondCouponSchedule, BondCouponPayment, FundPurchase, FundNav } from "@/lib/types";
+import type { StockTransactionRow, StockDividendRow, DividendScheduleRow } from "@folionix/lib";
 import { buildCalendarEvents } from "@/lib/calendarEvents";
 import MetricCard from "@/components/MetricCard";
 import ActivityCalendar from "@/components/ActivityCalendar";
@@ -53,10 +54,10 @@ export default async function DashboardPage({
   const fxToIdr = new Map(
     (fxRes.rows as { base_currency: string; rate: number }[]).map((r) => [r.base_currency, r.rate])
   );
-  const stockDividends = stockDivRes.rows as StockDividend[];
+  const stockDividends = stockDivRes.rows as StockDividendRow[];
   const fundDistributions = fundDistRes.rows as { amount: number; paid_at: string }[];
-  const stockTxns = txnRes.rows as StockTransaction[];
-  const dividendSchedule = divSchedRes.rows as DividendSchedule[];
+  const stockTxns = txnRes.rows as StockTransactionRow[];
+  const dividendSchedule = divSchedRes.rows as DividendScheduleRow[];
 
   const calendarEvents = buildCalendarEvents({
     bondSchedules: schedules,

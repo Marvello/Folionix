@@ -153,10 +153,11 @@ export interface BondCouponScheduleRow {
 // Bond coupon payment record (mirrors bond_coupon_payments table)
 export interface BondCouponPaymentRow {
   id?: number
-  bond_id: number
+  bond_holding_id: number
   paid_at: string
   amount: number
   notes: string | null
+  created_at?: string
 }
 
 // Watchlist entry (mirrors watchlist table)
@@ -164,7 +165,9 @@ export interface WatchlistRow {
   id?: number
   ticker: string
   notes: string | null
-  kind: 'user' | 'ai_suggested'
+  kind: 'user' | 'ai_suggested' | 'peer'
+  sector?: string | null
+  rationale?: string | null
   added_at?: string
 }
 

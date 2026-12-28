@@ -11,7 +11,8 @@ import {
 import { orThrow } from "@/lib/actionResult";
 import { calcPnl, stockRealizedSells } from "@folionix/lib";
 import { fmtIdr, fmtIdrCompact, fmtNum, fmtSigned, fmtAgo, dirGlyph, newestFetchedAt, normalizeTicker, displayTicker, tone } from "@/lib/format";
-import type { Position, Snapshot, Analysis, StockDividend, StockTransaction } from "@/lib/types";
+import type { Position, Snapshot, Analysis } from "@/lib/types";
+import type { StockDividendRow, StockTransactionRow } from "@folionix/lib";
 import YearFilter from "@/components/YearFilter";
 import { ALL_TIME, periodOptions, periodLabel, inPeriod } from "@/lib/period";
 import MetricCard from "@/components/MetricCard";
@@ -71,9 +72,9 @@ export default function PortfolioClient({
   snaps: Snapshot[];
   recs: Pick<Analysis, "ticker" | "recommendation">[];
   history: Record<string, number[]>;
-  dividends: StockDividend[];
+  dividends: StockDividendRow[];
   /** BUY/SELL ledger of active holdings, ordered txn_at, id. */
-  txns: StockTransaction[];
+  txns: StockTransactionRow[];
   /** Plain ticker from `/stocks?buy=XXXX` (TickerDetail's Buy): opens the buy dialog prefilled. */
   initialBuy?: string;
   /** stock_peers rows of active holdings (ticker = the holding), rank-ordered. */

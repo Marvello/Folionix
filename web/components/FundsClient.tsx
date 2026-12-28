@@ -13,7 +13,8 @@ import {
 } from "@/app/actions";
 import { orThrow } from "@/lib/actionResult";
 import { fmtCurrency, fmtIdrCompact, fmtNum, fmtSigned, fmtPctAbs, fmtWib, fmtAgo, dirGlyph, tone } from "@/lib/format";
-import type { FundPurchase, FundNav, FundCatalogItem, ForexRate, FundDistribution, FundHolding } from "@/lib/types";
+import type { FundPurchase, FundNav, FundCatalogItem, ForexRate } from "@/lib/types";
+import type { FundDistributionRow, FundHoldingRow } from "@folionix/lib";
 import { foldWeightedAvg, type LedgerLot } from "@folionix/lib";
 import MetricCard from "@/components/MetricCard";
 import EmptyState from "@/components/EmptyState";
@@ -95,15 +96,15 @@ export default function FundsClient({
   catalog: FundCatalogItem[];
   forexRates: ForexRate[];
   knownPlatforms: string[];
-  distributions: FundDistribution[];
-  holdings?: FundHolding[];
+  distributions: FundDistributionRow[];
+  holdings?: FundHoldingRow[];
 }) {
   const router = useRouter();
   const navByCode = new Map(navs.map((n) => [n.fund_code, n.nav]));
   // Full NAV rows (metrics) + composition, keyed by fund code, for the info modal.
   const navRowByCode = new Map(navs.map((n) => [n.fund_code, n]));
   const catByCode = new Map(catalog.map((c) => [c.code, c]));
-  const holdingsByCode = new Map<string, FundHolding[]>();
+  const holdingsByCode = new Map<string, FundHoldingRow[]>();
   for (const h of holdings) {
     const rows = holdingsByCode.get(h.fund_code) ?? [];
     rows.push(h);
