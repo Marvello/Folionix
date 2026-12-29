@@ -20,5 +20,4 @@ steps:
     volumes:
       - woodpecker-notify:/results
     commands:
-      - chmod 777 /results
       - touch "/results/${CI_REPO_ID}-${CI_PIPELINE_NUMBER}-ok"

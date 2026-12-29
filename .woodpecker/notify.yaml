@@ -16,6 +16,7 @@ skip_clone: true
 steps:
   notify:
     image: curlimages/curl
+    backend_options: { docker: { user: root } }   # no clone here, so the image's non-root user cannot create the workspace
     failure: ignore   # a Telegram outage must not fail the build
     volumes:
       - woodpecker-notify:/results

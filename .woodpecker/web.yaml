@@ -58,5 +58,4 @@ steps:
     commands:
       - |
         [ "$$CI_PIPELINE_STATUS" = success ] && ICON="✅" || ICON="❌"
-        chmod 777 /results   # notify runs as non-root and deletes the files
         echo "$$ICON ${CI_WORKFLOW_NAME}" > "/results/${CI_REPO_ID}-${CI_PIPELINE_NUMBER}.${CI_WORKFLOW_NAME}-${CI_WORKFLOW_NUMBER}"
