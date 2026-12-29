@@ -225,10 +225,10 @@ The LangGraph orchestrator (`folionix-graph`) replaces cron with adaptive, signa
 - **Data:** yahoo-finance2 (primary), Finnhub (fallback), Cermati (gold + funds), KSEI (bond coupons)
 - **LLM:** Vercel AI SDK — Ollama or any OpenAI-compatible gateway (any model)
 - **Orchestration:** @langchain/langgraph (session-aware, signal-driven)
-- **Database:** self-hosted Postgres 17 via node-postgres (raw SQL, no ORM)
+- **Database:** self-hosted Postgres 18 via node-postgres (raw SQL, no ORM)
 - **Bot:** grammy (Telegram, long-polling)
 - **UI:** Next.js 16 + Tailwind (`web/`)
-- **CI/CD:** GitHub Actions → Docker Hub (multi-arch: amd64 + arm64)
+- **CI/CD:** Woodpecker → GHCR (multi-arch: amd64 + arm64)
 
 ## License
 
