@@ -55,7 +55,8 @@ export async function handleMcp(req: Request): Promise<Response> {
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token || !safeEqual(token, expected)) {
-    if (key) recordFailure(key);
+    // Clients such as T3 Code probe without a token to see whether sign-in is needed: not a guess, so not counted.
+    if (key && token) recordFailure(key);
     console.warn(`[mcp] rejected token from ${JSON.stringify(ip ?? "unknown")}`);
     return json(401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="folionix"' });
   }

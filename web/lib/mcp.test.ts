@@ -45,6 +45,12 @@ describe("MCP auth", () => {
     expect((await rpc("tools/list", {}, { ...ip, authorization: `Bearer ${TOKEN}` })).status).toBe(429);
   });
 
+  it("does not count requests without a token towards the lock", async () => {
+    const ip = { "cf-connecting-ip": "203.0.113.10" };
+    for (let i = 0; i < 6; i++) expect((await rpc("tools/list", {}, ip)).status).toBe(401);
+    expect((await rpc("tools/list", {}, { ...ip, authorization: `Bearer ${TOKEN}` })).status).toBe(200);
+  });
+
   it("rejects bodies over 1 MiB", async () => {
     const r = await handleMcp(new Request("http://x/mcp", {
       method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: "x".repeat(1024 * 1024 + 1),
